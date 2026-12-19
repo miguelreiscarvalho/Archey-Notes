@@ -95,16 +95,73 @@ function applyTheme(theme) {
 }
 $('#theme').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 applyTheme(localStorage.getItem('theme') || 'light');
-function applyNavigation(collapsed) {
+function applyNavigation(collapsed, persist=true, animate=true) {
   const next = collapsed ? 'collapsed' : 'expanded';
-  if (document.documentElement.dataset.nav && document.documentElement.dataset.nav !== next) window.dispatchEvent(new CustomEvent('navigation:motion-start', {detail:{collapsed}}));
+  if (animate && document.documentElement.dataset.nav && document.documentElement.dataset.nav !== next) window.dispatchEvent(new CustomEvent('navigation:motion-start', {detail:{collapsed}}));
   document.documentElement.dataset.nav = next;
   const label = collapsed ? 'Expandir navegação' : 'Recolher navegação';
   $('#toggle-nav').setAttribute('aria-expanded', String(!collapsed));
   $('#toggle-nav').setAttribute('aria-label', label); $('#toggle-nav').title = label;
-  localStorage.setItem('navigation-collapsed', String(collapsed));
+  if(persist)localStorage.setItem('navigation-collapsed', String(collapsed));
 }
-$('#toggle-nav').addEventListener('click', () => applyNavigation(document.documentElement.dataset.nav !== 'collapsed'));
+const navigationSidebar=document.querySelector('.sidebar'),navigationToggle=$('#toggle-nav');
+let editorNavigation=false,navigationRevealed=false,navigationHideTimer=0,navigationPointerDown=false,navigationKeyboard=false;
+const navigationHover=new Set();
+function cancelNavigationHide(){clearTimeout(navigationHideTimer);navigationHideTimer=0;}
+function scheduleNavigationHide(){
+  cancelNavigationHide();
+  if(!editorNavigation||!navigationRevealed||navigationHover.size||navigationPointerDown)return;
+  navigationHideTimer=setTimeout(()=>{
+    navigationHideTimer=0;
+    if(navigationKeyboard&&navigationSidebar.contains(document.activeElement))return;
+    if(!navigationHover.size&&!navigationPointerDown)revealEditorNavigation(false);
+  },5000);
+}
+function revealEditorNavigation(open){
+  if(!editorNavigation)return;
+  cancelNavigationHide();
+  if(navigationRevealed!==open){
+    window.dispatchEvent(new CustomEvent('navigation:motion-start',{detail:{editor:true,opening:open,collapsed:true}}));
+    navigationRevealed=open;
+    document.documentElement.dataset.navReveal=open?'open':'hidden';
+  }
+  if(!open&&navigationSidebar.contains(document.activeElement))window.study.workspaceFocus().catch(()=>{});
+  navigationSidebar.inert=!open;navigationSidebar.setAttribute('aria-hidden',String(!open));
+  navigationToggle.setAttribute('aria-expanded',String(open));
+  const label=open?'Ocultar barra lateral':'Mostrar barra lateral';
+  navigationToggle.setAttribute('aria-label',label);navigationToggle.title=label;
+  if(open)scheduleNavigationHide();
+}
+window.addEventListener('workspace:view',event=>{
+  const active=event.detail.view==='editor';if(active===editorNavigation)return;
+  cancelNavigationHide();navigationHover.clear();navigationPointerDown=false;editorNavigation=active;
+  if(active){
+    applyNavigation(true,false,false);navigationRevealed=false;
+    document.documentElement.dataset.navReveal='hidden';revealEditorNavigation(false);
+  }else{
+    navigationRevealed=false;delete document.documentElement.dataset.navReveal;
+    navigationSidebar.inert=false;navigationSidebar.removeAttribute('aria-hidden');
+    applyNavigation(localStorage.getItem('navigation-collapsed')==='true',false);
+  }
+});
+navigationToggle.addEventListener('click',()=>{
+  if(editorNavigation)revealEditorNavigation(!navigationRevealed);
+  else applyNavigation(document.documentElement.dataset.nav!=='collapsed');
+});
+for(const region of [navigationSidebar,navigationToggle]){
+  region.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch'){navigationHover.add(region);cancelNavigationHide();}});
+  region.addEventListener('pointerleave',()=>{navigationHover.delete(region);scheduleNavigationHide();});
+  region.addEventListener('pointerdown',()=>{navigationKeyboard=false;navigationPointerDown=true;cancelNavigationHide();});
+  region.addEventListener('focusin',()=>{if(navigationKeyboard)cancelNavigationHide();});
+  region.addEventListener('focusout',()=>{setTimeout(scheduleNavigationHide,0);});
+}
+for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,()=>{navigationPointerDown=false;scheduleNavigationHide();});
+window.addEventListener('blur',()=>{navigationHover.clear();scheduleNavigationHide();});
+document.addEventListener('keydown',event=>{
+  if(event.key==='Tab')navigationKeyboard=true;
+  if(event.key==='Escape'&&editorNavigation&&navigationRevealed){event.preventDefault();revealEditorNavigation(false);}
+});
+window.editorNavigationUi={toggle:()=>revealEditorNavigation(!navigationRevealed)};
 applyNavigation(localStorage.getItem('navigation-collapsed') === 'true');
 const now = new Date(); $('#date').value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
 window.panelReady = (async () => {

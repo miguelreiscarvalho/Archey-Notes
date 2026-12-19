@@ -19,8 +19,8 @@
   new MutationObserver(schedule).observe(nav,{subtree:true,attributes:true,attributeFilter:['class','disabled','aria-current']});
   new ResizeObserver(schedule).observe(sidebar);
   function end(){clearTimeout(motionTimer);motionTimer=0;window.dispatchEvent(new Event('navigation:motion-end'));schedule();}
-  sidebar.addEventListener('transitionend',event=>{if(event.target===sidebar&&event.propertyName==='width')end();});
-  window.addEventListener('navigation:motion-start',event=>{clearTimeout(motionTimer);const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;motionTimer=setTimeout(end,reduced?0:(event.detail.collapsed?410:560));});
+  sidebar.addEventListener('transitionend',event=>{if(event.target===sidebar&&['width','transform'].includes(event.propertyName))end();});
+  window.addEventListener('navigation:motion-start',event=>{clearTimeout(motionTimer);const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;motionTimer=setTimeout(end,reduced?0:(event.detail.editor?380:event.detail.collapsed?410:560));});
   requestAnimationFrame(()=>{root.classList.add('nav-motion-ready');schedule();});
   window.sidebarMotion={refresh:schedule};
 })();

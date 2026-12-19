@@ -71,12 +71,28 @@ async function createWindow() {
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   workspace = new NativeWorkspace(root, window, profile);
+  // Hide the owned GTK surface while the host is moving/resizing. Its last
+  // renderer layout remains intact, including whether the user is on Home.
+  let motionTimer=null;
+  function hostGeometryChanging(){
+    clearTimeout(motionTimer);
+    workspace.setMotionSuspended(true).catch(error=>workspace.emit('failure',error.message));
+    motionTimer=setTimeout(()=>{
+      motionTimer=null;
+      if(window.isDestroyed())return;
+      workspace.setMotionSuspended(false).catch(error=>workspace.emit('failure',error.message));
+    },180);
+    motionTimer.unref();
+  }
+  for(const event of ['will-move','will-resize','move','resize','maximize','unmaximize','restore'])window.on(event,hostGeometryChanging);
+  window.on('closed',()=>{clearTimeout(motionTimer);});
   workspace.on('closed', () => {
     window.webContents.send('workspace:event', {type:'closed'});
     if (closingWindow) window.destroy();
   });
   workspace.on('error', event => window.webContents.send('workspace:event', {type:'error',message:event.message}));
   workspace.on('failure', message => window.webContents.send('workspace:event', {type:'error',message}));
+  workspace.on('navigation',()=>{if(!window.isDestroyed())window.webContents.send('workspace:event',{type:'navigation'});});
   window.on('close', event => {
     if (busy) { event.preventDefault(); window.focus(); return; }
     if (workspace.child) {
@@ -87,6 +103,7 @@ async function createWindow() {
   handle('workspace:layout', value => workspace.setLayout(value));
   handle('workspace:new', () => openInXournal(null), true);
   handle('workspace:close', () => {workspace.close();return true;});
+  handle('workspace:focus',()=>workspace.command('.focus'));
   handle('workspace:open', async () => {
     const chosen=await dialog.showOpenDialog(window,{title:'Abrir no espaço de escrita',defaultPath:(await storage.current()).directory,properties:['openFile'],filters:[{name:'Anotações e PDF',extensions:['xopp','pdf']}]});
     return chosen.canceled ? false : openInXournal(chosen.filePaths[0]);

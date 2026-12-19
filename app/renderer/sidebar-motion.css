@@ -3,7 +3,7 @@
 :root[data-theme=dark]{--nav-motion-accent:#f5262b;--nav-motion-glow:rgba(245,38,43,.22);--nav-ink:#fff;--nav-icon-filter:brightness(0) invert(1)}
 .sidebar .brand,.sidebar .sidebar-footer,.sidebar .theme-option{color:var(--nav-ink)}
 .sidebar .nav-item,.sidebar .nav-item.active,.sidebar .nav-item:hover:not(:disabled){color:var(--nav-ink)}
-.sidebar .nav-item img,.sidebar .nav-toggle img,.sidebar .theme-option img,.action-icon img{filter:var(--nav-icon-filter)}
+.sidebar .nav-item img,.nav-toggle img,.sidebar .theme-option img,.action-icon img{filter:var(--nav-icon-filter)}
 :root[data-theme=dark] .sidebar .nav-item img,:root[data-theme=dark] .action-icon img{filter:var(--nav-icon-filter)}
 .sidebar{isolation:isolate;border:1px solid var(--nav-line);background:linear-gradient(155deg,var(--nav-surface),var(--surface));box-shadow:0 14px 36px #00000018,inset 0 1px 0 #ffffff10}
 .nav-motion-ready .sidebar{transition:width var(--nav-motion-duration) var(--nav-motion-ease)}
@@ -32,3 +32,17 @@
 :root[data-nav=collapsed] .sidebar .sidebar-footer{border-color:transparent;padding-inline:6px}
 .sidebar .local-avatar{flex-shrink:0}
 @media(prefers-reduced-motion:reduce){.nav-motion-ready .sidebar,main,.sidebar .nav-copy,.nav-motion-indicator,.sidebar .nav-item .nav-icon,.nav-toggle img{transition:none!important;transition-delay:0ms!important}.nav-motion-indicator{will-change:auto}}
+
+/* The toggle remains reachable while the entire native-editor shelf is hidden. */
+.nav-toggle{position:fixed;left:var(--nav-width);right:auto;top:64px;z-index:4}
+html[data-workspace=editor]{--nav-width:88px}
+html[data-workspace=editor] .sidebar{width:88px;max-width:88px;transform:translateX(calc(-100% - 32px));opacity:0;visibility:hidden;pointer-events:none}
+html[data-workspace=editor][data-nav-reveal=open] .sidebar{transform:translateX(0);opacity:1;visibility:visible;pointer-events:auto}
+html[data-workspace=editor].nav-motion-ready .sidebar{transition:transform 320ms var(--nav-motion-ease),opacity 200ms ease,visibility 0s linear 320ms;transition-delay:0s,0s,320ms}
+html[data-workspace=editor][data-nav-reveal=open].nav-motion-ready .sidebar{transition-delay:0s}
+html[data-workspace=editor] .nav-toggle{left:8px;transition:left 320ms var(--nav-motion-ease),background-color 160ms ease}
+html[data-workspace=editor]:not([data-nav-reveal=open]) .nav-toggle{display:none}
+html[data-workspace=editor][data-nav-reveal=open] .nav-toggle{left:88px}
+html[data-workspace=editor][data-nav-reveal=hidden] .nav-toggle img{transform:rotate(180deg)}
+html[data-workspace=editor][data-nav-reveal=open] .nav-toggle img{transform:rotate(0deg)}
+@media(prefers-reduced-motion:reduce){html[data-workspace=editor].nav-motion-ready .sidebar,html[data-workspace=editor] .nav-toggle{transition:none!important}}

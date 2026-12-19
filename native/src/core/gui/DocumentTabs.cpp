@@ -49,6 +49,11 @@ DocumentTabs::DocumentTabs(GtkApplication* app,GladeSearchpath* resources,Contro
                 gchar* full=g_build_filename(folder,name,nullptr);std::error_code ec;fs::remove(fs::path(std::u8string_view(reinterpret_cast<const char8_t*>(full))),ec);g_free(full);
                 self->requestQuit();break;
             }
+            if(g_str_has_suffix(name,".focus")){
+                gchar* full=g_build_filename(folder,name,nullptr);std::error_code ec;fs::remove(fs::path(std::u8string_view(reinterpret_cast<const char8_t*>(full))),ec);g_free(full);
+                if(self->current)gtk_window_present(GTK_WINDOW(self->current->window->getWindow()));
+                break;
+            }
             if(g_getenv("XOURNAL_WORKSPACE_QA")&&g_str_has_suffix(name,".qa")){
                 gchar* full=g_build_filename(folder,name,nullptr);gchar* operation=nullptr;
                 if(g_file_get_contents(full,&operation,nullptr,nullptr)){
@@ -85,13 +90,28 @@ DocumentTabs::Page* DocumentTabs::add(Control* ctrl,MainWindow* win) {
     gtk_container_remove(GTK_CONTAINER(win->getWindow()),p->content);
     p->root=gtk_box_new(GTK_ORIENTATION_VERTICAL,0);gtk_container_add(GTK_CONTAINER(win->getWindow()),p->root);
     auto* scroll=gtk_scrolled_window_new(nullptr,nullptr);
+    auto* top=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,0);
+    if(g_getenv("XOURNAL_WORKSPACE_INBOX")){
+        auto* menu=textButton("",[]{
+            auto* folder=g_getenv("XOURNAL_WORKSPACE_INBOX");if(!folder)return;
+            auto* request=g_build_filename(folder,"navigation.request",nullptr);
+            if(!g_file_set_contents(request,"toggle",-1,nullptr))g_warning("Could not request Archey Notes navigation.");
+            g_free(request);
+        });
+        gtk_button_set_image(GTK_BUTTON(menu),gtk_image_new_from_icon_name("go-home-symbolic",GTK_ICON_SIZE_BUTTON));
+        gtk_button_set_always_show_image(GTK_BUTTON(menu),true);
+        gtk_widget_set_tooltip_text(menu,"Menu do Archey Notes");
+        atk_object_set_name(gtk_widget_get_accessible(menu),"Menu do Archey Notes");
+        gtk_box_pack_start(GTK_BOX(top),menu,false,false,4);
+    }
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_AUTOMATIC,GTK_POLICY_NEVER);
     gtk_widget_set_size_request(scroll,-1,44);
     p->bar=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,3);
     gtk_style_context_add_class(gtk_widget_get_style_context(p->bar),"document-tabs");
-    gtk_container_add(GTK_CONTAINER(scroll),p->bar);gtk_box_pack_start(GTK_BOX(p->root),scroll,false,false,0);
+    gtk_container_add(GTK_CONTAINER(scroll),p->bar);
+    gtk_box_pack_start(GTK_BOX(top),scroll,true,true,0);gtk_box_pack_start(GTK_BOX(p->root),top,false,false,0);
     gtk_box_pack_start(GTK_BOX(p->root),p->content,true,true,0);g_object_unref(p->content);
-    gtk_widget_show_all(scroll);gtk_widget_show(p->content);gtk_widget_show(p->root);
+    gtk_widget_show_all(top);gtk_widget_show(p->content);gtk_widget_show(p->root);
     auto* page=p.get();
     ctrl->setDocumentTabs(this);
     g_signal_connect(win->getWindow(),"notify::title",G_CALLBACK((+[](GObject*,GParamSpec*,gpointer self){static_cast<DocumentTabs*>(self)->scheduleRefresh();})),this);
@@ -233,19 +253,39 @@ void DocumentTabs::updateHost() {
         RECT actual;GetWindowRect(hwnd,&actual);
         bool drift=show&&(std::abs(actual.left-screenX)>2||std::abs(actual.top-screenY)>2)&&
                    g_get_monotonic_time()-p->lastGeometryUpdate>250000;
-        if(p.get()==current&&(screenX!=p->hostX||screenY!=p->hostY||width!=p->hostWidth||height!=p->hostHeight||drift)){
-            int scale=std::max(1,gtk_widget_get_scale_factor(p->window->getWindow()));
+        int scale=std::max(1,gtk_widget_get_scale_factor(p->window->getWindow()));
+        if(p.get()==current&&(screenX!=p->hostX||screenY!=p->hostY||width!=p->hostWidth||height!=p->hostHeight||scale!=p->hostScale||drift)){
             // GTK owns allocation and the backing surface. Raw SetWindowPos
             // races its queued paints and can leave copied strips on Windows.
-            gtk_window_move(GTK_WINDOW(p->window->getWindow()),screenX/scale,screenY/scale);
+            // Win32 desktop and GDK root coordinates have different origins
+            // when a monitor lies left of/above the primary display. Derive
+            // that translation from this realized window, including its scale.
+            auto* gdkWindow=gtk_widget_get_window(p->window->getWindow());
+            int rootX=0,rootY=0;
+            gdk_window_get_origin(gdkWindow,&rootX,&rootY);
+            POINT clientOrigin{0,0};
+            if(!ClientToScreen(hwnd,&clientOrigin))continue;
+            int targetX=rootX+(screenX-clientOrigin.x)/scale;
+            int targetY=rootY+(screenY-clientOrigin.y)/scale;
+            gtk_window_move(GTK_WINDOW(p->window->getWindow()),targetX,targetY);
             gtk_window_resize(GTK_WINDOW(p->window->getWindow()),std::max(1,width/scale),std::max(1,height/scale));
             gtk_widget_queue_draw(p->window->getWindow());
+            p->hostScale=scale;
             p->hostX=screenX;p->hostY=screenY;p->hostWidth=width;p->hostHeight=height;++p->geometryUpdates;p->lastGeometryUpdate=g_get_monotonic_time();
         }
         gtk_widget_set_visible(p->window->getWindow(),show);
         auto group=std::string("window")+std::to_string(count++);
         g_key_file_set_boolean(state,group.c_str(),"visible",IsWindowVisible(hwnd));
         g_key_file_set_boolean(state,group.c_str(),"attached",GetWindow(hwnd,GW_OWNER)==parent);
+        g_key_file_set_integer(state,group.c_str(),"gtkScale",scale);
+        // Diagnostic values are read-only; use optional entry points so older
+        // Windows versions retain the existing fallback behavior.
+        using WindowDpi=UINT(WINAPI*)(HWND);
+        static auto windowDpi=reinterpret_cast<WindowDpi>(GetProcAddress(GetModuleHandleW(L"user32.dll"),"GetDpiForWindow"));
+        if(windowDpi){
+            g_key_file_set_integer(state,group.c_str(),"hostDpi",windowDpi(parent));
+            g_key_file_set_integer(state,group.c_str(),"editorDpi",windowDpi(hwnd));
+        }
         g_key_file_set_integer(state,group.c_str(),"requestedWidth",width);
         g_key_file_set_integer(state,group.c_str(),"requestedHeight",height);
         g_key_file_set_integer(state,group.c_str(),"geometryUpdates",p->geometryUpdates);

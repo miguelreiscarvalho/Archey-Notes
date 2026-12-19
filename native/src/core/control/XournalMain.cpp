@@ -50,6 +50,12 @@
 #include "config.h"        // for GETTEXT_PACKAGE, ENABLE_NLS
 #include "filesystem.h"    // for path, operator/, exists
 
+#ifdef _WIN32
+#include <windows.h>
+#undef min
+#undef max
+#endif
+
 namespace {
 
 constexpr auto APP_FLAGS =
@@ -608,6 +614,25 @@ void XournalMain::initLocalisation() {
 }
 
 auto XournalMain::run(int argc, char** argv) -> int {
+#ifdef _WIN32
+    // GTK 3 defaults to system DPI awareness on Windows. In the Electron
+    // workspace this lets Windows bitmap-scale the editor independently of
+    // its per-monitor-aware owner. Establish the same coordinate/DPI model
+    // before GTK creates any windows; GTK then detects the existing mode.
+    if (g_getenv("XOURNAL_WORKSPACE_HOST") && !g_getenv("GDK_WIN32_DISABLE_HIDPI")) {
+        auto shcore=LoadLibraryExW(L"shcore.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (shcore) {
+            using SetAwareness=HRESULT(WINAPI*)(int);
+            auto setAwareness=reinterpret_cast<SetAwareness>(GetProcAddress(shcore,"SetProcessDpiAwareness"));
+            if (setAwareness) {
+                const auto result=setAwareness(2); // PROCESS_PER_MONITOR_DPI_AWARE
+                if (FAILED(result) && result!=E_ACCESSDENIED)
+                    g_warning("Could not enable per-monitor DPI for the hosted editor.");
+            }
+            FreeLibrary(shcore);
+        }
+    }
+#endif
 
     XournalMainPrivate app_data;
     GtkApplication* app = gtk_application_new("com.github.xournalpp.xournalpp", APP_FLAGS);

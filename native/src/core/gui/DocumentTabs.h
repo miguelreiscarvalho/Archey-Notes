@@ -27,6 +27,7 @@ private:
         bool closed = false, hosted = false;
         size_t number = 0;
         int hostX = -1, hostY = -1, hostWidth = -1, hostHeight = -1;
+        int hostScale = -1;
         unsigned geometryUpdates = 0;
         gint64 lastGeometryUpdate = 0;
     };
