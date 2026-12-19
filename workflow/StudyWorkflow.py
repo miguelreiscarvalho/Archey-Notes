@@ -17,6 +17,20 @@ import zipfile
 
 ROOT = Path(os.environ.get('XOURNAL_LAB_ROOT', Path(__file__).resolve().parent.parent))
 
+
+def documents_root():
+    config_file = ROOT / 'profile/study-storage.json'
+    if not config_file.exists():
+        return ROOT / 'documents'
+    config = json.loads(config_file.read_text(encoding='utf-8-sig'))
+    if config.get('version') != 1:
+        raise ValueError('Configuração de armazenamento inválida.')
+    semester = next(s for s in config['semesters'] if s['id'] == config['activeSemesterId'])
+    directory = Path(semester['directory'])
+    if not directory.is_absolute() or not directory.is_dir():
+        raise ValueError('A pasta do semestre não está disponível.')
+    return directory
+
 def slug(value):
     value = unicodedata.normalize('NFKD', value).encode('ascii', 'ignore').decode()
     value = re.sub(r'[^a-zA-Z0-9_-]+', '-', value).strip('-_')[:70]
@@ -92,7 +106,7 @@ def bundle(path, destination):
 def create_lesson(course, title, date, template='Quadriculado', pdf=None):
     date = dt.date.fromisoformat(date).isoformat()
     course_id, subject = slug(course).upper()[:12], slug(title).lower()[:40]
-    parent = ROOT / 'documents/Aulas' / course_id
+    parent = documents_root() / 'Aulas' / course_id
     parent.mkdir(parents=True,exist_ok=True)
     base = f'{date}_{course_id}_{subject}'
     folder = parent / base
@@ -119,7 +133,7 @@ def create_lesson(course, title, date, template='Quadriculado', pdf=None):
                     if i == 0: bg.attrib.update(domain='absolute',filename='material.pdf')
                     ET.SubElement(p,'layer')
         else:
-            templates = {p.stem:p for p in (ROOT/'documents/Modelos').glob('*.xopp')}
+            templates = {p.stem:p for p in (documents_root()/'Modelos').glob('*.xopp')}
             if template not in templates: raise ValueError('Modelo não encontrado.')
             doc,_=read_doc(templates[template])
             texts=doc.find('page/layer').findall('text')

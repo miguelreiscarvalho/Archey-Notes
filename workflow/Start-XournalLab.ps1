@@ -21,6 +21,13 @@ $startInfo = New-Object System.Diagnostics.ProcessStartInfo
 $startInfo.FileName = $executable
 $startInfo.UseShellExecute = $false
 $startInfo.WorkingDirectory = Join-Path $LabRoot 'documents'
+$storageFile = Join-Path $LabRoot 'profile\study-storage.json'
+if (Test-Path -LiteralPath $storageFile) {
+    $storage = Get-Content -LiteralPath $storageFile -Raw | ConvertFrom-Json
+    $semester = @($storage.semesters | Where-Object { $_.id -eq $storage.activeSemesterId })
+    if ($storage.version -ne 1 -or $semester.Count -ne 1 -or ![IO.Path]::IsPathRooted($semester[0].directory) -or !(Test-Path -LiteralPath $semester[0].directory -PathType Container)) { throw 'A pasta do semestre não está disponível.' }
+    $startInfo.WorkingDirectory = $semester[0].directory
+}
 foreach ($entry in @{
     XDG_CONFIG_HOME = 'profile\config'
     XDG_CACHE_HOME = 'profile\cache'

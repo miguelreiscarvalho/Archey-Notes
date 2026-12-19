@@ -9,6 +9,7 @@ const { NativeWorkspace } = require('./native-workspace.cjs');
 
 const root = path.resolve(process.env.XOURNAL_LAB_ROOT || path.join(__dirname, '../../..'));
 const library = new Library(root);
+const storage = library.storage;
 const page = path.join(__dirname, 'renderer/index.html');
 app.setAppUserModelId('com.xournal.lab.archey');
 let window;
@@ -46,7 +47,7 @@ function handle(name, callback, exclusive = false) {
 }
 
 async function chooseDocument() {
-  const result = await dialog.showOpenDialog(window, { title: 'Escolha a versão salva da anotação', defaultPath: path.join(root, 'documents'), properties: ['openFile'], filters: [{ name: 'Xournal++', extensions: ['xopp'] }] });
+  const result = await dialog.showOpenDialog(window, { title: 'Escolha a versão salva da anotação', defaultPath: (await storage.current()).directory, properties: ['openFile'], filters: [{ name: 'Xournal++', extensions: ['xopp'] }] });
   return result.canceled ? null : result.filePaths[0];
 }
 
@@ -59,7 +60,7 @@ async function openInXournal(output) {
 }
 
 async function createWindow() {
-  models = (await fs.readdir(path.join(root, 'documents/Modelos'))).filter(name => name.endsWith('.xopp')).map(name => name.slice(0, -5));
+  models = (await fs.readdir(path.join((await storage.current()).directory, 'Modelos')).catch(error=>{if(error.code==='ENOENT')return [];throw error;})).filter(name => name.endsWith('.xopp')).map(name => name.slice(0, -5));
   window = new BrowserWindow({
     width: 1150, height: 830, minWidth: 780, minHeight: 650,
     title: 'Archey Notes', icon: path.join(__dirname, 'renderer/assets/brand/archey-notes.ico'), backgroundColor: '#eef0f4', show: false,
@@ -87,7 +88,7 @@ async function createWindow() {
   handle('workspace:new', () => openInXournal(null), true);
   handle('workspace:close', () => {workspace.close();return true;});
   handle('workspace:open', async () => {
-    const chosen=await dialog.showOpenDialog(window,{title:'Abrir no espaço de escrita',defaultPath:path.join(root,'documents'),properties:['openFile'],filters:[{name:'Anotações e PDF',extensions:['xopp','pdf']}]});
+    const chosen=await dialog.showOpenDialog(window,{title:'Abrir no espaço de escrita',defaultPath:(await storage.current()).directory,properties:['openFile'],filters:[{name:'Anotações e PDF',extensions:['xopp','pdf']}]});
     return chosen.canceled ? false : openInXournal(chosen.filePaths[0]);
   }, true);
   handle('study:bootstrap', async () => ({ models, version: '1.3.8' }));
@@ -132,13 +133,37 @@ async function createWindow() {
     return openInXournal(output);
   }, true);
   handle('library:list', () => library.snapshot(), true);
+  handle('storage:create-semester', async input => {
+    const id=await storage.create(input?.name);outputs.clear();createdDocuments.clear();return id;
+  }, true);
+  handle('storage:select-semester', async id => {
+    await storage.select(id);
+    outputs.clear();createdDocuments.clear();
+    return true;
+  }, true);
+  handle('storage:choose-folder', async () => {
+    if(workspace.child)throw new Error('Salve e feche o editor antes de transferir a biblioteca.');
+    const current=await storage.snapshot();
+    const chosen=await dialog.showOpenDialog(window,{title:'Pasta onde ficarão os semestres',defaultPath:current.basePath,properties:['openDirectory','createDirectory']});
+    if(chosen.canceled)return null;
+    const confirmation=await dialog.showMessageBox(window,{type:'question',title:'Transferir biblioteca',message:'Transferir os semestres para esta pasta?',detail:chosen.filePaths[0]+'\n\nOs arquivos serão conferidos antes da mudança. Uma cópia de recuperação será preservada. Pastas existentes não serão sobrescritas.',buttons:['Cancelar','Transferir'],defaultId:0,cancelId:0,noLink:true});
+    if(confirmation.response!==1)return null;
+    const result=await storage.relocate(chosen.filePaths[0]);
+    outputs.clear();createdDocuments.clear();
+    return result;
+  }, true);
+  handle('storage:show-folder', async () => {
+    const error=await shell.openPath((await storage.current()).directory);
+    if(error)throw new Error('Não foi possível abrir a pasta do semestre.');
+    return true;
+  });
   handle('library:subject', input => library.createSubject(input.name), true);
   handle('library:chapter', input => library.createChapter(input.subjectId, input.name), true);
   handle('library:rename', input => library.rename(input.type, input.id, input.name), true);
   handle('library:order', input => library.reorder(input.type, input.id, input.delta), true);
   handle('library:move', input => library.move(input.documentId, input.chapterId), true);
   handle('library:link', async input => {
-    const result = await dialog.showOpenDialog(window, { title: 'Adicionar anotações ao capítulo', defaultPath: path.join(root, 'documents'), properties: ['openFile', 'multiSelections'], filters: [{ name: 'Xournal++', extensions: ['xopp'] }] });
+    const result = await dialog.showOpenDialog(window, { title: 'Adicionar anotações ao capítulo', defaultPath: (await storage.current()).directory, properties: ['openFile', 'multiSelections'], filters: [{ name: 'Xournal++', extensions: ['xopp'] }] });
     return result.canceled ? null : library.linkDocuments(input.chapterId, result.filePaths);
   }, true);
   handle('library:open', async id => openInXournal(await library.documentPath(id)), true);

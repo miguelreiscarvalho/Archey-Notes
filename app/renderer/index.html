@@ -39,6 +39,13 @@
     </div>
     <section class="page-heading"><h1 id="heading">Archey Notes</h1><p id="subtitle" hidden></p></section>
     <section id="view-library" class="view">
+      <div class="semester-toolbar">
+        <label class="field semester-field">Semestre<select id="semester-select" aria-label="Semestre ativo"></select></label>
+        <button id="new-semester" class="button secondary" type="button">＋ Novo semestre</button>
+        <button id="storage-change" class="button secondary" type="button">Local dos arquivos</button>
+        <button id="storage-show" class="button ghost" type="button">Abrir pasta</button>
+      </div>
+      <p id="storage-path" class="quiet storage-path"></p>
       <div class="library-toolbar"><label class="search-field"><span class="sr-only">Buscar na biblioteca</span><input id="library-search" type="search" placeholder="Buscar pelo nome…"></label><button id="library-refresh" class="button secondary">Atualizar</button><button id="new-subject" class="button primary">＋ Nova matéria</button></div>
       <div id="library-content" aria-live="polite"><p class="quiet">Carregando sua biblioteca…</p></div>
     </section>
@@ -53,7 +60,7 @@
           <div class="material"><div><strong>PDF de fundo</strong><p>Opcional. Será usada uma cópia.</p></div><button type="button" id="choose-pdf" class="button secondary">Adicionar PDF</button></div>
           <div id="pdf-chip" class="file-chip" hidden><span id="pdf-name"></span><button type="button" id="remove-pdf" aria-label="Remover PDF selecionado">×</button></div>
           <button type="submit" id="create" class="button primary full">Criar e abrir no Xournal++ <span aria-hidden="true">↗</span></button>
-          <p class="quiet form-footnote">A aula ficará disponível em Matérias. Os arquivos de origem são preservados.</p>
+          <p id="lesson-semester" class="quiet form-footnote"></p>
         </form>
         <aside class="preview-column" aria-label="Prévia da aula"><div class="preview-label">PRÉVIA</div><div class="paper-preview"><div class="paper-rule"></div><span id="preview-course" class="paper-course">DISCIPLINA</span><h2 id="preview-title">Título da aula</h2><div class="paper-bottom"><span id="preview-date"></span><span id="preview-model">Quadriculado</span></div></div></aside>
       </div>

@@ -51,6 +51,34 @@ async function loadLibrary() {
   if (subjectNow() && !chapterNow()) selectedChapter=subjectNow().chapters[0]?.id || null;
   L('#subject-options').replaceChildren(...catalog.subjects.map(s=>{const option=element('option');option.value=s.name;return option;}));
   syncChapterOptions(); renderLibrary();
+  renderStorage();
+}
+function renderStorage() {
+  const storage=catalog.storage;if(!storage)return;
+  const select=L('#semester-select');select.replaceChildren();
+  for(const semester of storage.semesters){const option=element('option',null,semester.name);option.value=semester.id;select.append(option);}
+  select.value=storage.activeSemesterId;
+  L('#storage-path').textContent=storage.activeDirectory;
+  const active=storage.semesters.find(s=>s.id===storage.activeSemesterId);
+  L('#lesson-semester').textContent='Semestre: '+active.name;
+}
+function resetSemesterContext() {
+  selectedSubject=null;selectedChapter=null;L('#library-search').value='';
+  L('#course').value='';L('#subject').value='';L('#result').hidden=true;
+  resultPath=null;pdf=null;L('#pdf-chip').hidden=true;L('#template').disabled=false;preview();
+}
+async function createSemester() {
+  const name=await ask({title:'Novo semestre',name:''});if(!name)return;
+  await libraryAction(async()=>{unwrap(await window.study.createSemester(name));resetSemesterContext();},'Semestre criado.');
+}
+async function selectSemester() {
+  const id=L('#semester-select').value;
+  await libraryAction(async()=>{unwrap(await window.study.selectSemester(id));resetSemesterContext();},'Semestre selecionado.');
+  renderStorage();
+}
+async function chooseStorageFolder() {
+  let moved;
+  await libraryAction(async()=>{moved=unwrap(await window.study.chooseStorageFolder());if(moved)resetSemesterContext();},()=>moved?'Biblioteca transferida. Cópia de recuperação preservada.':'Operação cancelada.');
 }
 function syncChapterOptions(preferred) {
   const select=L('#lesson-chapter'), current=preferred===undefined ? select.value : preferred;
@@ -148,6 +176,10 @@ function renderLibrary() {
   documents.append(list);
 }
 L('#new-subject').addEventListener('click',createSubject);
+L('#new-semester').addEventListener('click',createSemester);
+L('#semester-select').addEventListener('change',selectSemester);
+L('#storage-change').addEventListener('click',chooseStorageFolder);
+L('#storage-show').addEventListener('click',()=>task(async()=>{unwrap(await window.study.showStorageFolder());return null;}));
 L('#library-refresh').addEventListener('click',()=>libraryAction(async()=>{},'Biblioteca atualizada.'));
 L('#library-search').addEventListener('input',renderLibrary);
 L('#course').addEventListener('input',()=>syncChapterOptions());

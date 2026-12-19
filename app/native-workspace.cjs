@@ -4,6 +4,7 @@ const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { editorExecutable } = require('./editor-runtime.cjs');
+const { Storage } = require('./storage.cjs');
 
 function layout(value) {
   const result = {};
@@ -39,7 +40,8 @@ class NativeWorkspace extends EventEmitter {
     for(const [key,folder] of Object.entries({XDG_CONFIG_HOME:'config',XDG_CACHE_HOME:'cache',XDG_DATA_HOME:'data',XDG_STATE_HOME:'state',TEMP:'temp',TMP:'temp'})) {env[key]=path.join(this.profile,folder);await fs.mkdir(env[key],{recursive:true});}
     env.PATH=path.join(this.root,'tools/TinyTeX/bin/windows')+path.delimiter+(env.PATH||env.Path||'');
     const log=await fs.open(path.join(this.inbox,'native.log'),'a');
-    const child=spawn(executable,filename?[filename]:[],{env,cwd:path.join(this.root,'documents'),stdio:['ignore',log.fd,log.fd],shell:false});this.child=child;
+    const directory=(await new Storage(this.root).current()).directory;
+    const child=spawn(executable,filename?[filename]:[],{env,cwd:directory,stdio:['ignore',log.fd,log.fd],shell:false});this.child=child;
     await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject);}).catch(error=>{this.child=null;throw error;}).finally(()=>log.close());
     this.poll=setInterval(async()=>{try{const state=await this.inspect();if(state.windows.length>this.attached){this.attached=state.windows.length;this.emit('attached',state);} }catch{}},160);this.poll.unref();
     child.once('exit',(code,signal)=>{if(this.child!==child)return;this.child=null;clearInterval(this.poll);if(code)this.emit('failure','O editor encerrou com erro '+code+'. Consulte o log do laboratório.');this.emit('closed');});

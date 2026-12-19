@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { Storage } = require('./storage.cjs');
 
 const natural = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
 const key = value => value.trim().normalize('NFC').toLocaleLowerCase('pt-BR');
@@ -49,6 +50,7 @@ function checkCatalog(catalog) {
 class Library {
   constructor(root) {
     this.root = root;
+    this.storage = new Storage(root);
     this.filename = path.join(root, 'profile/study-library/catalog.json');
     this.backups = path.join(root, 'backups/library');
     this.queue = Promise.resolve();
@@ -59,13 +61,16 @@ class Library {
     return job;
   }
   async read() {
+    const location = await this.storage.current();
+    this.filename = location.catalogPath;
     try { return checkCatalog(JSON.parse(await fs.readFile(this.filename, 'utf8'))); }
     catch (error) {
-      if (error.code === 'ENOENT') return { version: 1, subjects: [] };
+      if (error.code === 'ENOENT' && location.legacy) return { version: 1, subjects: [] };
       throw new Error('Não foi possível ler a biblioteca. O catálogo foi preservado; consulte backups/library para recuperar uma versão.');
     }
   }
   async write(catalog) {
+    this.filename = (await this.storage.current()).catalogPath;
     checkCatalog(catalog);
     await fs.mkdir(path.dirname(this.filename), { recursive: true });
     await fs.mkdir(this.backups, { recursive: true });
@@ -107,7 +112,7 @@ class Library {
       const catalog = await this.read();
       const known = new Set(catalog.subjects.flatMap(s => s.chapters.flatMap(c => c.documents.map(d => fileKey(d.path)))));
       let changed = false;
-      const base = path.join(this.root, 'documents/Aulas');
+      const base = path.join((await this.storage.current()).directory, 'Aulas');
       const directories = await fs.readdir(base, { withFileTypes: true }).catch(error => { if (error.code === 'ENOENT') return []; throw error; });
       const walk = async folder => {
         const files = [];
@@ -130,6 +135,7 @@ class Library {
       }
       if (changed) await this.write(catalog);
       const result = structuredClone(catalog);
+      result.storage = await this.storage.snapshot();
       for (const subject of result.subjects) for (const chapter of subject.chapters) {
         await Promise.all(chapter.documents.map(async doc => { doc.available = await fs.stat(doc.path).then(s => s.isFile(), () => false); }));
       }

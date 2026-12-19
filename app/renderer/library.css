@@ -48,3 +48,7 @@
 .dialog-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:25px; }
 @media(max-width:1050px) { .subject-detail { grid-template-columns:1fr; } .chapter-panel { border-right:0; border-bottom:1px solid var(--line); padding:0 0 18px; } .chapter-row { display:inline-flex; max-width:100%; vertical-align:top; margin-right:7px; } .chapter-add { width:auto; } }
 @media(max-width:850px) { .subjects-grid { grid-template-columns:1fr; } }
+.semester-toolbar {display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
+.semester-field {min-width:220px;flex:1;max-width:420px;margin:0;}
+.semester-field select {width:100%;}
+.storage-path {overflow-wrap:anywhere;margin:0 0 24px;font-size:12px;}
