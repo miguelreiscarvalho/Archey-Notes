@@ -24,6 +24,7 @@
       <button class="nav-item" data-view="export" aria-label="Exportar PDF" title="Exportar PDF"><span class="nav-icon"><img src="assets/studio/export.svg" alt=""></span><span class="nav-copy">Exportar PDF</span></button>
       <button class="nav-item" data-view="backup" aria-label="Guardar versões" title="Guardar versões"><span class="nav-icon"><img src="assets/studio/backup.svg" alt=""></span><span class="nav-copy">Guardar versões</span></button>
       <button class="nav-item" data-view="pack" aria-label="Compartilhar" title="Compartilhar"><span class="nav-icon"><img src="assets/studio/share.svg" alt=""></span><span class="nav-copy">Compartilhar</span></button>
+      <button id="formula-settings-open" class="nav-item" aria-label="IA · Fórmulas" title="IA · Fórmulas"><span class="nav-icon"><img src="assets/studio/settings.svg" alt=""></span><span class="nav-copy">IA · Fórmulas</span></button>
     </nav>
     <div class="sidebar-bottom">
       <button id="theme" class="theme-switch" aria-label="Ativar tema escuro" aria-pressed="false" title="Ativar tema escuro"><span class="theme-option theme-light"><img src="assets/proton/sun.svg" alt=""><span class="nav-copy">Claro</span></span><span class="theme-option theme-dark"><img src="assets/proton/moon.svg" alt=""><span class="nav-copy">Escuro</span></span></button>
@@ -73,6 +74,27 @@
     </div>
   </main>
   <dialog id="library-dialog" aria-labelledby="library-dialog-title"><form id="library-dialog-form" method="dialog"><h2 id="library-dialog-title"></h2><label id="library-name-field" class="field">Nome<input id="library-name" maxlength="80" autocomplete="off"></label><label id="library-destination-field" class="field" hidden>Capítulo de destino<select id="library-destination"></select></label><div class="dialog-actions"><button id="library-dialog-cancel" type="button" class="button secondary">Cancelar</button><button type="submit" class="button primary">Salvar</button></div></form></dialog>
+  <dialog id="formula-settings-dialog" aria-labelledby="formula-settings-title"><form id="formula-settings-form">
+    <h2 id="formula-settings-title">IA · Fórmulas</h2>
+    <p>Converte uma equação selecionada em uma fórmula editável. Somente o recorte é enviado ao modelo.</p>
+    <label class="field">Conexão<select id="formula-connection"><option value="chatgpt">Entrar com ChatGPT</option><option value="api">Chave da API · cobrança separada</option></select></label>
+    <div id="formula-chatgpt-fields">
+      <p>Entre com sua conta pelo navegador. O uso segue os limites e os modelos disponíveis na sua assinatura.</p>
+      <div class="dialog-actions"><button id="formula-login" type="button" class="button primary">Entrar com ChatGPT</button><button id="formula-login-refresh" type="button" class="button secondary">Verificar conexão</button></div>
+      <p id="formula-login-instructions" class="quiet"></p>
+      <label id="formula-login-code-field" class="field" hidden>Código de autorização<input id="formula-login-code" type="password" autocomplete="off" maxlength="4000"><button id="formula-login-complete" type="button" class="button secondary">Concluir login</button></label>
+      <label class="field">Modelo com suporte a imagens<select id="formula-login-model"><option value="">Conecte sua conta para listar os modelos</option></select></label>
+    </div>
+    <div id="formula-api-fields" hidden>
+      <p>A API usa créditos da organização da sua chave e pode gerar cobrança separada.</p>
+      <label class="field">Modelo<input id="formula-model" required maxlength="100" autocomplete="off" placeholder="gpt-6.2-sol"></label>
+      <label class="field">Chave da API<input id="formula-key" type="password" autocomplete="off" maxlength="512" placeholder="Cole sua chave aqui"></label>
+    </div>
+    <p id="formula-settings-status" class="quiet" role="status" aria-live="polite"></p>
+    <p class="quiet">O login é gerenciado pelo OpenCode em um perfil exclusivo do Archey, separado da Mesa. Para converter, use “Selecionar para converter em fórmula” no editor. Uma seleção deve conter uma equação.</p>
+    <div class="dialog-actions"><button id="formula-key-remove" type="button" class="button ghost">Remover chave</button><button id="formula-settings-cancel" type="button" class="button secondary">Fechar</button><button type="submit" class="button primary">Salvar</button></div>
+  </form></dialog>
+  <script src="formula-settings.js"></script>
   <script src="library.js"></script>
   <script src="renderer.js"></script>
   <script src="workspace.js"></script>

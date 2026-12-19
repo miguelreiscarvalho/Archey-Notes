@@ -3,6 +3,7 @@
 #include "MainWindow.h"
 #include "XournalView.h"
 #include "control/Control.h"
+#include "control/MathConversionController.h"
 #include "control/CrashHandler.h"
 #include "control/jobs/XournalScheduler.h"
 #include "control/settings/Settings.h"
@@ -90,6 +91,7 @@ DocumentTabs::DocumentTabs(GtkApplication* app,GladeSearchpath* resources,Contro
                     if(g_strcmp0(operation,"next")==0)g_action_group_activate_action(G_ACTION_GROUP(self->current->window->getWindow()),"document-tab-next",nullptr);
                     if(g_strcmp0(operation,"close")==0)self->close(self->current);
                     if(g_str_has_prefix(operation,"page:"))g_action_group_activate_action(G_ACTION_GROUP(self->current->window->getWindow()),"page-settings-qa",g_variant_new_string(operation+5));
+                    if(g_str_has_prefix(operation,"math:"))self->current->control->getMathController()->qaCommand(operation+5);
                     g_free(operation);
                 }
                 g_free(full);break;

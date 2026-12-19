@@ -680,6 +680,10 @@
      <attribute name="action">win.tracos-selection</attribute>
     </item>
     <item>
+     <attribute name="label">Selecionar para converter em fórmula</attribute>
+     <attribute name="action">win.math-selection</attribute>
+    </item>
+    <item>
      <attribute name="label" translatable="yes">Setsquare</attribute>
      <attribute name="action">win.setsquare</attribute>
     </item>

@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include "gui/RadialMenuGeometry.h"
+#include "gui/RadialHoverIntent.h"
 TEST(RadialMenuGeometry, CornersFitTheExpandedMenu) {
     for(double extent:{340.,600.,1200.})for(double x:{0.,34.,300.,1200.}) {
         double size=std::min(500.,extent-16.);
@@ -26,4 +27,54 @@ TEST(RadialMenuGeometry, OptionsRemainAdjacentInShortFan) {
             previous=angle;
         }
     }
+}
+
+namespace {
+void iterateFor(guint milliseconds) {
+    auto until = g_get_monotonic_time() + milliseconds * 1000;
+    while (g_get_monotonic_time() < until) {
+        while (g_main_context_iteration(nullptr, false)) {}
+        g_usleep(1000);
+    }
+}
+}
+TEST(RadialHoverIntent, LeavingBeforeDelayDoesNotOpen) {
+    xoj::radial::HoverIntent hover;
+    int opened = 0;
+    hover.schedule([&] { ++opened; }, 25);
+    iterateFor(5);
+    hover.cancel();
+    iterateFor(30);
+    EXPECT_EQ(opened, 0);
+}
+TEST(RadialHoverIntent, MovingToAnotherOptionOpensOnlyTheLatestOnce) {
+    xoj::radial::HoverIntent hover;
+    int first = 0, second = 0;
+    hover.schedule([&] { ++first; }, 30);
+    iterateFor(5);
+    hover.schedule([&] { ++second; }, 5);
+    iterateFor(40);
+    EXPECT_EQ(first, 0);
+    EXPECT_EQ(second, 1);
+}
+TEST(RadialHoverIntent, DestroyingMenuCancelsPendingCallback) {
+    int opened = 0;
+    {
+        xoj::radial::HoverIntent hover;
+        hover.schedule([&] { ++opened; }, 5);
+    }
+    iterateFor(15);
+    EXPECT_EQ(opened, 0);
+}
+TEST(RadialHoverIntent, CallbackCanScheduleNextLayer) {
+    xoj::radial::HoverIntent hover;
+    int opened = 0;
+    hover.schedule([&] { ++opened; hover.schedule([&] { ++opened; }, 3); }, 3);
+    // Windows timer resolution and scheduler load can exceed the requested delay.
+    auto deadline = g_get_monotonic_time() + 500000;
+    while (opened < 2 && g_get_monotonic_time() < deadline) {
+        g_main_context_iteration(nullptr, false);
+        g_usleep(1000);
+    }
+    EXPECT_EQ(opened, 2);
 }

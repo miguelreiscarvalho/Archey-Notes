@@ -6,6 +6,7 @@
 #include <gtk/gtk.h>
 #include "control/ToolEnums.h"
 #include "enums/Action.enum.h"
+#include "RadialHoverIntent.h"
 class MainWindow;
 
 /** Native action-backed menu. All coordinates are viewport pixels, never document coordinates. */
@@ -26,6 +27,8 @@ private:
         bool hovered = false;
         bool focused = false;
         std::function<void()> click;
+        std::function<void()> hoverOpen;
+        bool hoverOpensPanel = false;
     };
     MainWindow* window;
     GtkOverlay* overlay;
@@ -40,6 +43,9 @@ private:
     guint tick = 0, refreshIdle = 0, popoverCloseIdle = 0;
     gint64 lastFrame = 0;
     bool enabled = true, open = false, expanded = false, settingsOpen = false;
+    bool settingsOpenedByHover = false, popoverOpenedByHover = false;
+    xoj::radial::HoverIntent hoverIntent;
+    GtkWidget* hoverAnchor = nullptr;
     bool pressed = false, dragged = false, touching = false;
     double progress = 0, settingsProgress = 0;
     double x = -1, y = -1, startX = 0, startY = 0, pressX = 0, pressY = 0;
@@ -56,6 +62,9 @@ private:
     void refresh();
     void updateHubIcon();
     void rebuildOptions();
+    void queueHover(Item* item);
+    void cancelHover();
+    void expandTool(ToolType type);
     void scheduleRefresh();
     void animate();
     bool frame(GdkFrameClock* clock);

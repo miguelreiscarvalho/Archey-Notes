@@ -1,6 +1,7 @@
 #include "Control.h"
 #include "gui/DocumentTabs.h"
 #include "control/TracosController.h"
+#include "control/MathConversionController.h"
 
 #include <algorithm>  // for max
 #include <cstdlib>    // for size_t
@@ -163,6 +164,7 @@ Control::Control(GApplication* gtkApp, GladeSearchpath* gladeSearchPath, bool di
     this->toolHandler->loadSettings();
     this->initButtonTool();
     this->tracos = std::make_shared<TracosController>(this);
+    this->mathConversion = std::make_shared<MathConversionController>(this);
 
     /**
      * This is needed to update the previews
@@ -179,6 +181,7 @@ Control::Control(GApplication* gtkApp, GladeSearchpath* gladeSearchPath, bool di
 }
 
 Control::~Control() {
+    this->mathConversion.reset();
     this->tracos.reset();
     g_source_remove(this->changeTimout);
     this->enableAutosave(false);
@@ -1134,6 +1137,7 @@ auto Control::getCurrentPage() -> PageRef {
 }
 
 void Control::undoRedoChanged() {
+    if (mathConversion) mathConversion->historyChanged();
     if (tracos) tracos->historyChanged();
     this->actionDB->enableAction(Action::UNDO, undoRedo->canUndo());
     this->actionDB->enableAction(Action::REDO, undoRedo->canRedo());
@@ -1186,6 +1190,7 @@ void Control::setFontSelected(const XojFont& font) {
 }
 
 void Control::toolChanged() {
+    if (mathConversion) mathConversion->toolChanged();
     ToolType type = toolHandler->getToolType();
     if (tracos && type != TOOL_PEN) tracos->reset();
 
@@ -1739,6 +1744,7 @@ void Control::openFile(fs::path filepath, std::function<void(bool)> callback, in
 }
 
 void Control::fileLoaded(int scrollToPage) {
+    if (mathConversion) mathConversion->reset();
     if (tracos) tracos->reset();
     this->doc->lock_shared();
     auto filepath = this->doc->getEvMetadataFilename();

@@ -68,13 +68,14 @@ class NativeWorkspace extends EventEmitter {
   async temp(){const dir=path.join(this.profile,'temp');await fs.mkdir(dir,{recursive:true});return dir;}
   async writeLayout(){
     if(!this.inbox)return;const value=this.currentLayout||{x:0,y:0,width:1,height:1,viewportWidth:1,viewportHeight:1,visible:false};
-    const effective={...value,visible:value.visible&&!this.motionSuspended};
+    const effective={...value,visible:value.visible&&!this.motionSuspended&&!this.modalSuspended};
     const text='[layout]\n'+Object.entries(effective).map(([key,value])=>key+'='+value).join('\n')+'\n';
     if(text===this.lastLayout)return;
     const temporary=path.join(this.inbox,randomUUID()+'.layout');await fs.writeFile(temporary,text);for(let attempt=0;;attempt++){try{await fs.rename(temporary,path.join(this.inbox,'layout.ini'));this.lastLayout=text;break;}catch(error){if(!['EPERM','EACCES','EBUSY'].includes(error.code)||attempt>=6)throw error;await new Promise(r=>setTimeout(r,15*(attempt+1)));}}
   }
   setLayout(value){this.currentLayout=layout(value);this.layoutQueue=this.layoutQueue.catch(()=>{}).then(()=>this.writeLayout());return this.layoutQueue.then(()=>true);}
   setMotionSuspended(value){if(this.motionSuspended===value)return Promise.resolve();this.motionSuspended=value;this.layoutQueue=this.layoutQueue.catch(()=>{}).then(()=>this.writeLayout());return this.layoutQueue;}
+  setModalSuspended(value){if(this.modalSuspended===value)return Promise.resolve();this.modalSuspended=value;this.layoutQueue=this.layoutQueue.catch(()=>{}).then(()=>this.writeLayout());return this.layoutQueue;}
   close(){this.command('.close').catch(error=>this.emit('failure',error.message));}
 }
 module.exports={NativeWorkspace,layout,parseState};

@@ -45,6 +45,13 @@
 .missing-document { color:var(--danger)!important; }
 #library-dialog { width:min(480px,calc(100vw - 40px)); background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:var(--radius); padding:28px; box-shadow:var(--shadow); }
 #library-dialog::backdrop { background:#10201999; }
+#formula-settings-dialog { width:min(540px,calc(100vw - 40px)); max-height:calc(100vh - 40px); overflow:auto; background:var(--surface); color:var(--text); border:1px solid var(--line); border-radius:var(--radius); padding:28px; box-shadow:var(--shadow); }
+#formula-settings-dialog::backdrop { background:#08090bc0; }
+#formula-settings-dialog p { line-height:1.5; }
+#formula-settings-dialog .field { margin-top:16px; }
+#formula-settings-dialog .button.primary { background:#c82932; border-color:#c82932; }
+#formula-settings-dialog .button.primary:hover { background:#ad2028; border-color:#ad2028; }
+#formula-settings-dialog .dialog-actions { flex-wrap:wrap; }
 .dialog-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:25px; }
 @media(max-width:1050px) { .subject-detail { grid-template-columns:1fr; } .chapter-panel { border-right:0; border-bottom:1px solid var(--line); padding:0 0 18px; } .chapter-row { display:inline-flex; max-width:100%; vertical-align:top; margin-right:7px; } .chapter-add { width:auto; } }
 @media(max-width:850px) { .subjects-grid { grid-template-columns:1fr; } }

@@ -17,6 +17,7 @@ public:
     void open(fs::path path = {}, std::function<void(bool)> callback = [](bool){}, int page = -1, bool attach = false);
     void requestQuit(bool allowCancel = true);
     void shutdown();
+    bool isActive(const Control* control) const { return current && current->control == control; }
 private:
     struct Page {
         std::unique_ptr<Control> ownedControl;

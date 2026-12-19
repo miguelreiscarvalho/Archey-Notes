@@ -113,6 +113,7 @@ enum class Action : size_t {
     TOOL_DRAW_SPLINE,
     TRACOS_TEXT,
     TRACOS_SELECTION,
+    MATH_SELECTION,
     SETSQUARE,
     COMPASS,
 

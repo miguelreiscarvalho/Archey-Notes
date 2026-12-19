@@ -71,6 +71,7 @@ class XojPdfRectangle;
 class Callback;
 class ActionDatabase;
 class TracosController;
+class MathConversionController;
 class DocumentTabs;
 
 class Control:
@@ -91,10 +92,12 @@ public:
     void setDocumentTabs(DocumentTabs* tabs) { documentTabs = tabs; }
     DocumentTabs* getDocumentTabs() const { return documentTabs; }
     TracosController* getTracosController() const { return tracos.get(); }
+    MathConversionController* getMathController() const { return mathConversion.get(); }
 
 private:
     DocumentTabs* documentTabs = nullptr;
     std::shared_ptr<TracosController> tracos;
+    std::shared_ptr<MathConversionController> mathConversion;
 public:
 
 public:

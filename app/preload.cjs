@@ -1,5 +1,12 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('study', {
+  formulaSettings: visible => ipcRenderer.invoke('formula:settings', visible),
+  saveFormulaSettings: input => ipcRenderer.invoke('formula:save', input),
+  formulaLoginStatus: () => ipcRenderer.invoke('formula:login-status'),
+  formulaLoginStart: () => ipcRenderer.invoke('formula:login-start'),
+  formulaLoginPoll: () => ipcRenderer.invoke('formula:login-poll'),
+  formulaLoginComplete: code => ipcRenderer.invoke('formula:login-complete', code),
+  formulaLoginCancel: () => ipcRenderer.invoke('formula:login-cancel'),
   workspaceLayout: value => ipcRenderer.invoke('workspace:layout', value),
   workspaceOpen: () => ipcRenderer.invoke('workspace:open'),
   workspaceNew: () => ipcRenderer.invoke('workspace:new'),

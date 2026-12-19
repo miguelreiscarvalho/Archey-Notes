@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, safeStorage } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
@@ -6,12 +6,15 @@ const { spawn } = require('node:child_process');
 const { validateLesson, lessonArgs, runWorkflow } = require('./backend.cjs');
 const { Library } = require('./library.cjs');
 const { NativeWorkspace } = require('./native-workspace.cjs');
+const { FormulaSettings } = require('./formula-settings.cjs');
+const { FormulaBridge } = require('./formula-bridge.cjs');
+const { ChatGptConnection, connectionCredentials } = require('./formula-chatgpt.cjs');
 
 const root = path.resolve(process.env.XOURNAL_LAB_ROOT || path.join(__dirname, '../../..'));
 const library = new Library(root);
 const storage = library.storage;
 const page = path.join(__dirname, 'renderer/index.html');
-app.setAppUserModelId('com.xournal.lab.archey');
+app.setAppUserModelId(process.env.XOURNAL_STUDY_PREVIEW === '1' ? 'com.xournal.lab.archey.preview' : 'com.xournal.lab.archey');
 let window;
 let busy = false;
 let models = [];
@@ -63,7 +66,7 @@ async function createWindow() {
   models = (await fs.readdir(path.join((await storage.current()).directory, 'Modelos')).catch(error=>{if(error.code==='ENOENT')return [];throw error;})).filter(name => name.endsWith('.xopp')).map(name => name.slice(0, -5));
   window = new BrowserWindow({
     width: 1150, height: 830, minWidth: 780, minHeight: 650,
-    title: 'Archey Notes', icon: path.join(__dirname, 'renderer/assets/brand/archey-notes.ico'), backgroundColor: '#eef0f4', show: false,
+    title: process.env.XOURNAL_STUDY_PREVIEW === '1' ? 'Archey Notes — Prévia IA' : 'Archey Notes', icon: path.join(__dirname, 'renderer/assets/brand/archey-notes.ico'), backgroundColor: '#eef0f4', show: false,
     autoHideMenuBar: true,
     webPreferences: { backgroundThrottling: false, preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true }
   });
@@ -71,6 +74,21 @@ async function createWindow() {
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   workspace = new NativeWorkspace(root, window, profile);
+  const formulaSettings = new FormulaSettings(profile, safeStorage);
+  const chatgpt = new ChatGptConnection(profile,{openExternal:url=>shell.openExternal(url)});
+  const formulaBridge = new FormulaBridge(workspace,{credentials:()=>connectionCredentials(formulaSettings,chatgpt)});
+  window.on('closed', () => {formulaBridge.close();chatgpt.close();});
+  handle('formula:login-status', () => chatgpt.status());
+  handle('formula:login-start', () => chatgpt.login());
+  handle('formula:login-poll', () => chatgpt.poll());
+  handle('formula:login-complete', code => chatgpt.complete(code));
+  handle('formula:login-cancel', () => chatgpt.cancel());
+  handle('formula:settings', async visible => {
+    if (typeof visible !== 'boolean') throw new Error('Estado de configuração inválido.');
+    await workspace.setModalSuspended(visible);
+    return formulaSettings.status();
+  });
+  handle('formula:save', input => formulaSettings.save(input), true);
   // Hide the owned GTK surface while the host is moving/resizing. Its last
   // renderer layout remains intact, including whether the user is on Home.
   let motionTimer=null;
@@ -96,7 +114,7 @@ async function createWindow() {
   window.on('close', event => {
     if (busy) { event.preventDefault(); window.focus(); return; }
     if (workspace.child) {
-      event.preventDefault();closingWindow=true;workspace.close();
+      event.preventDefault();closingWindow=true;workspace.setModalSuspended(false).then(()=>workspace.close()).catch(error=>workspace.emit('failure',error.message));
       setTimeout(()=>{closingWindow=false;},5000).unref();
     }
   });
@@ -192,6 +210,9 @@ async function createWindow() {
   }, true);
   window.once('ready-to-show', () => window.show());
   await window.loadFile(page);
+  if (process.argv.includes('--formula-settings-smoke') && process.env.XOURNAL_WORKSPACE_QA) {
+    await require('./tests/formula-settings-smoke.cjs')({window,workspace,app,formulaSettings}); return;
+  }
   if (process.argv.includes('--page-dialogs-smoke') && process.env.XOURNAL_WORKSPACE_QA) {
     window.setTitle('Archey Notes — Teste de páginas');
     await require('./page-dialogs-smoke.cjs')({window,workspace}); return;

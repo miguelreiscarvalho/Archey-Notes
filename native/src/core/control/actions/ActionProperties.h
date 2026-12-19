@@ -9,6 +9,7 @@
 #include "control/AudioController.h"
 #include "control/Control.h"
 #include "control/TracosController.h"
+#include "control/MathConversionController.h"
 #include "control/ScrollHandler.h"
 #include "control/ToolEnums.h"
 #include "control/UndoRedoController.h"
@@ -647,6 +648,16 @@ struct ActionProperties<Action::TRACOS_TEXT> {
         g_simple_action_set_state(action, makeGVariant(enabled));
     }
 };
+template <>
+struct ActionProperties<Action::MATH_SELECTION> {
+    using state_type = bool;
+    static constexpr state_type initialState(Control*) { return false; }
+    static void callback(GSimpleAction* action, GVariant* value, Control* ctrl) {
+        bool enabled = ctrl->getMathController()->setEnabled(g_variant_get_boolean(value));
+        g_simple_action_set_state(action, makeGVariant(enabled));
+    }
+};
+
 template <>
 struct ActionProperties<Action::TRACOS_SELECTION> {
     static constexpr const char* accelerators[] = {"<Control><Shift>F12", nullptr};

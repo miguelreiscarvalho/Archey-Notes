@@ -1,4 +1,6 @@
 #include "StudioInterface.h"
+#include "control/MathConversionController.h"
+#include "RadialActionButton.h"
 
 #include <algorithm>
 #include <cmath>
@@ -190,6 +192,12 @@ StudioInterface::StudioInterface(MainWindow* window, GtkOverlay* overlay, Radial
     }
     auto* tracos = actionButton(toolRow, "Traços · caneta texto", "tracos-text", Action::TRACOS_TEXT, nullptr, true);
     style(tracos, "studio-tool");
+    auto* math = actionButton(toolRow, "Selecionar para converter em fórmula", "tool-math-tex", Action::MATH_SELECTION, nullptr, false);
+    auto* mathAction = G_OBJECT(window->getControl()->getActionDatabase()->getAction(Action::MATH_SELECTION).get());
+    g_signal_connect_object(mathAction,"notify::state",G_CALLBACK(xoj::radial::syncActionButton),math,GConnectFlags(0));
+    xoj::radial::syncActionButton(mathAction,nullptr,math);
+    style(math, "studio-tool");
+    window->getControl()->getMathController()->installStatus(overlay);
     contextRow = gtk_flow_box_new();
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(contextRow), GTK_SELECTION_NONE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(contextRow), 8);

@@ -1,4 +1,5 @@
 #include "PageView.h"
+#include "control/MathConversionController.h"
 
 #include <algorithm>  // for max, find_if
 #include <cinttypes>  // for int64_t
@@ -743,6 +744,7 @@ auto XojPageView::onButtonReleaseEvent(const PositionInputData& pos) -> bool {
             }
         }
         this->selector.reset();
+        control->getMathController()->selectionFinished();
     } else if (this->textEditor) {
         this->textEditor->mouseReleased();
     }

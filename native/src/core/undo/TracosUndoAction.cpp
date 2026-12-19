@@ -6,8 +6,8 @@
 #include "util/i18n.h"
 
 TracosUndoAction::TracosUndoAction(const PageRef& page, Layer* layer, InsertionOrder originals,
-                                 std::vector<Element*> texts):
-        UndoAction("TracosUndoAction"), layer(layer), originals(std::move(originals)), texts(std::move(texts)) {
+                                 std::vector<Element*> texts, std::string label):
+        UndoAction("TracosUndoAction"), label(std::move(label)), layer(layer), originals(std::move(originals)), texts(std::move(texts)) {
     this->page = page;
     originalRefs = refInsertionOrder(this->originals);
 }
@@ -34,4 +34,4 @@ bool TracosUndoAction::redo(Control* control) {
     this->undone = false;
     return true;
 }
-std::string TracosUndoAction::getText() { return _("Handwriting to Text (Tracos)"); }
+std::string TracosUndoAction::getText() { return _(label.c_str()); }

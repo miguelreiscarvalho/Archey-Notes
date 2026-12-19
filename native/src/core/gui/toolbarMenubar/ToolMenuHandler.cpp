@@ -410,6 +410,7 @@ void ToolMenuHandler::initToolItems() {
                                 "select-pdf-text-area", _("Select PDF Text in Rectangle"));
 
     emplaceCustomItemTgl("TRACOS_TEXT", Cat::TOOLS, Action::TRACOS_TEXT, "tracos-text", "Tracos: caneta texto (pt-BR)");
+    emplaceCustomItemTgl("MATH_SELECTION", Cat::TOOLS, Action::MATH_SELECTION, "tool-math-tex", "Selecionar para converter em fórmula");
     emplaceCustomItem("TRACOS_SELECTION", Cat::TOOLS, Action::TRACOS_SELECTION, "shape-recognizer", "Tracos: converter selecao em texto");
     emplaceCustomItemTgl("SETSQUARE", Cat::MISC, Action::SETSQUARE, "setsquare", _("Setsquare"));
     emplaceCustomItemTgl("COMPASS", Cat::MISC, Action::COMPASS, "compass", _("Compass"));

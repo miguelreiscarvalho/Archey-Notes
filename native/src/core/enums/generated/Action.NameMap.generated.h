@@ -76,6 +76,7 @@ constexpr const char* ACTION_NAMES[] = {  // Action to string conversion map
         "tool-draw-spline",
         "tracos-text",
         "tracos-selection",
+        "math-selection",
         "setsquare",
         "compass",
         "tool-pen-size",

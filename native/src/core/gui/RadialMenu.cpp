@@ -133,17 +133,20 @@ RadialMenu::RadialMenu(MainWindow* window,GtkOverlay* overlay):window(window),ov
  gtk_style_context_add_class(gtk_widget_get_style_context(pager),"radial-item");
  accessible(pager,"Mais ferramentas");gtk_widget_set_size_request(pager,40,40);gtk_fixed_put(GTK_FIXED(fixed),pager,0,0);
  g_signal_connect(pager,"clicked",G_CALLBACK((+[](GtkButton*,gpointer data) {
-  auto* self=static_cast<RadialMenu*>(data);self->closePopover();self->toolPage=(self->toolPage+1)%2;self->animate();self->layout();
+  auto* self=static_cast<RadialMenu*>(data);self->cancelHover();self->closePopover();self->toolPage=(self->toolPage+1)%2;self->animate();self->layout();
  })),this);
  for(size_t i=0;i<std::size(entries);++i) {
   const auto& entry=entries[i];
   auto* widget=button(tools,_(entry.label),entry.icon,-PI/2+2*PI*i/std::size(entries),[this,type=entry.type]() {
-   bool collapse=settingsOpen&&settingsTool==type;
+   bool collapse=settingsOpen&&settingsTool==type&&!settingsOpenedByHover;
+   settingsOpenedByHover=false;
    closePopover();settingsOpen=!collapse;settingsTool=type;
    if(settingsOpen)rebuildOptions();
    animate();
   },false);
   bind(widget,Action::SELECT_TOOL,g_variant_new_uint64(entry.type));
+  if(entry.type==TOOL_PEN||entry.type==TOOL_ERASER||entry.type==TOOL_HIGHLIGHTER||entry.type==TOOL_TEXT||isSelectToolType(entry.type))
+   tools.back()->hoverOpen=[this,type=entry.type]{expandTool(type);};
  }
  visibility=g_simple_action_new_stateful("radial-menu",xoj::ui::windowActionParameterType("radial-menu").value(),g_variant_new_boolean(enabled));
  g_signal_connect(visibility,"change-state",G_CALLBACK((+[](GSimpleAction*,GVariant* v,gpointer data) {
@@ -198,6 +201,7 @@ RadialMenu::RadialMenu(MainWindow* window,GtkOverlay* overlay):window(window),ov
  g_signal_connect(window->getWindow(),"key-press-event",G_CALLBACK((+[](GtkWidget*,GdkEventKey* e,gpointer data)->gboolean {
   auto* self=static_cast<RadialMenu*>(data);
   if(e->keyval!=GDK_KEY_Escape||!self->open)return false;
+  self->cancelHover();
   if(self->shortcutOnly){self->setOpen(false);return true;}
   if(self->popover)self->closePopover();
   else if(self->settingsOpen) {self->settingsOpen=false;self->animate();}
@@ -208,6 +212,8 @@ RadialMenu::RadialMenu(MainWindow* window,GtkOverlay* overlay):window(window),ov
 }
 
 RadialMenu::~RadialMenu() {
+ open=false;
+ cancelHover();
  save();if(refreshIdle)g_source_remove(refreshIdle);if(tick)gtk_widget_remove_tick_callback(fixed,tick);
  closePopover();
  for(auto* object:watched){g_signal_handlers_disconnect_by_data(object,this);g_object_unref(object);}
@@ -231,13 +237,16 @@ GtkWidget* RadialMenu::button(std::vector<std::unique_ptr<Item>>& items,const ch
  gtk_box_pack_start(GTK_BOX(box),image,true,false,0);
  gtk_container_add(GTK_CONTAINER(widget),box);gtk_widget_show_all(box);accessible(widget,label);
  gtk_widget_set_size_request(widget,58,58);gtk_fixed_put(GTK_FIXED(fixed),widget,0,0);
- g_signal_connect(widget,"clicked",G_CALLBACK((+[](GtkButton*,gpointer data) {auto* item=static_cast<Item*>(data);item->click();})),item.get());
- g_signal_connect(widget,"enter-notify-event",G_CALLBACK((+[](GtkWidget*,GdkEventCrossing*,gpointer data)->gboolean {
+ g_signal_connect(widget,"clicked",G_CALLBACK((+[](GtkButton*,gpointer data) {auto* item=static_cast<Item*>(data);item->menu->cancelHover();item->click();})),item.get());
+ g_signal_connect(widget,"enter-notify-event",G_CALLBACK((+[](GtkWidget*,GdkEventCrossing* event,gpointer data)->gboolean {
   auto* item=static_cast<Item*>(data);item->hovered=true;
+  auto* device=gdk_event_get_source_device(reinterpret_cast<GdkEvent*>(event));
+  if(event->mode==GDK_CROSSING_NORMAL&&!(event->state&(GDK_BUTTON1_MASK|GDK_BUTTON2_MASK|GDK_BUTTON3_MASK))&&
+     (!device||gdk_device_get_source(device)!=GDK_SOURCE_TOUCHSCREEN))item->menu->queueHover(item);
   item->menu->animate();return false;
  })),item.get());
  g_signal_connect(widget,"leave-notify-event",G_CALLBACK((+[](GtkWidget*,GdkEventCrossing*,gpointer data)->gboolean {
-  auto* item=static_cast<Item*>(data);item->hovered=false;item->menu->refresh();item->menu->animate();return false;
+  auto* item=static_cast<Item*>(data);if(item->menu->hoverAnchor==item->widget)item->menu->cancelHover();item->hovered=false;item->menu->refresh();item->menu->animate();return false;
  })),item.get());
  g_signal_connect(widget,"focus-in-event",G_CALLBACK((+[](GtkWidget*,GdkEventFocus*,gpointer data)->gboolean {
   auto* item=static_cast<Item*>(data);item->focused=true;item->menu->animate();return false;
@@ -263,6 +272,27 @@ void RadialMenu::activate(Action action,GVariant* target) {
 void RadialMenu::scheduleRefresh() {
  if(refreshIdle)return;
  refreshIdle=g_idle_add(+[](gpointer data)->gboolean {auto* self=static_cast<RadialMenu*>(data);self->refreshIdle=0;self->refresh();return G_SOURCE_REMOVE;},this);
+}
+void RadialMenu::cancelHover() {hoverIntent.cancel();hoverAnchor=nullptr;}
+void RadialMenu::queueHover(Item* item) {
+ if(!open||!enabled||pressed||touching||!item->hoverOpen)return;
+ cancelHover();hoverAnchor=item->widget;
+ auto* widget=item->widget;auto callback=item->hoverOpen;bool panel=item->hoverOpensPanel;
+ hoverIntent.schedule([this,widget,callback,panel]{
+  hoverAnchor=nullptr;
+  if(!open||!enabled||pressed||touching||!gtk_widget_get_mapped(widget)||!gtk_widget_is_sensitive(widget))return;
+  if(panel&&popover&&gtk_popover_get_relative_to(GTK_POPOVER(popover))==widget)return;
+  callback();
+  if(panel&&popover&&gtk_popover_get_relative_to(GTK_POPOVER(popover))==widget)popoverOpenedByHover=true;
+ });
+}
+void RadialMenu::expandTool(ToolType type) {
+ if(!open||(settingsOpen&&settingsTool==type))return;
+ auto current=window->getControl()->getToolHandler()->getToolType();
+ activate(Action::SELECT_TOOL,g_variant_new_uint64(isSelectToolType(type)&&isSelectToolType(current)?current:type));
+ active=window->getControl()->getToolHandler()->getToolType();
+ settingsTool=type;settingsOpen=true;settingsOpenedByHover=true;
+ rebuildOptions();refresh();animate();layout();
 }
 void RadialMenu::updateHubIcon() {
  const auto& entry=entryFor(active);
@@ -323,18 +353,21 @@ void RadialMenu::refresh() {
  accessible(hub,(std::string("Menu radial · ")+text.str()+" · toque para abrir/recolher; arraste para mover").c_str());
 }
 void RadialMenu::rebuildOptions() {
+ cancelHover();
  closePopover();for(auto& item:options)gtk_widget_destroy(item->widget);options.clear();
+ cancelHover(); // Destroying a popover can produce a crossing event on its old anchor.
  auto* tool=window->getControl()->getToolHandler()->getActiveTool();
- auto add=[&](const char* label,const char* icon,auto callback,bool toggle=false) {
+ auto add=[&](const char* label,const char* icon,auto callback,bool toggle=false,bool hoverPanel=false) {
   auto* widget=button(options,label,icon,0,[]{},toggle);
   options.back()->click=[widget,callback]() {callback(widget);};
+  if(hoverPanel){options.back()->hoverOpen=[widget,callback]{callback(widget);};options.back()->hoverOpensPanel=true;}
   return widget;
  };
- if(tool->hasCapability(TOOL_CAP_SIZE))add("Espessura","thickness-medium",[this](auto* w){sizes(w);});
- if(tool->hasCapability(TOOL_CAP_COLOR))add("Cor","color-select-symbolic",[this](auto* w){colors(w);});
- if(tool->hasCapability(TOOL_CAP_LINE_STYLE))add("Traço","line-style-dash",[this](auto* w){styles(w);});
- if(tool->hasCapability(TOOL_CAP_RULER)||tool->hasCapability(TOOL_CAP_RECOGNIZER))add("Desenho","draw-line",[this](auto* w){modes(w);});
- if(active==TOOL_ERASER)add("Modo","tool-eraser",[this](auto* w){erasers(w);});
+ if(tool->hasCapability(TOOL_CAP_SIZE))add("Espessura","thickness-medium",[this](auto* w){sizes(w);},false,true);
+ if(tool->hasCapability(TOOL_CAP_COLOR))add("Cor","color-select-symbolic",[this](auto* w){colors(w);},false,true);
+ if(tool->hasCapability(TOOL_CAP_LINE_STYLE))add("Traço","line-style-dash",[this](auto* w){styles(w);},false,true);
+ if(tool->hasCapability(TOOL_CAP_RULER)||tool->hasCapability(TOOL_CAP_RECOGNIZER))add("Desenho","draw-line",[this](auto* w){modes(w);},false,true);
+ if(active==TOOL_ERASER)add("Modo","tool-eraser",[this](auto* w){erasers(w);},false,true);
  if(tool->hasCapability(TOOL_CAP_FILL)) {
   auto a=active==TOOL_HIGHLIGHTER?Action::TOOL_HIGHLIGHTER_FILL:Action::TOOL_PEN_FILL;
   auto* widget=add("Preencher","fill",[](auto*){},false);options.back()->click=[this]{if(shortcutOnly&&open)closePopoverAfterSelection();};bind(widget,a);
@@ -344,11 +377,19 @@ void RadialMenu::rebuildOptions() {
   add("Opacidade","fill-opacity",[this](auto*) {closePopover();activate(active==TOOL_HIGHLIGHTER?Action::TOOL_HIGHLIGHTER_FILL_OPACITY:Action::TOOL_PEN_FILL_OPACITY);});
  }
  if(active==TOOL_TEXT)add("Fonte","tool-text",[this](auto*) {activate(Action::SELECT_FONT);});
- if(isSelectToolType(active))add("Seleção","select-lasso",[this](auto* w){selections(w);});
+ if(isSelectToolType(active)) {
+  add("Tipo de seleção","select-lasso",[this](auto* w){selections(w);},false,true);
+  auto* formula=add("Selecionar para converter em fórmula","tool-math-tex",[this](auto*){activate(Action::MATH_SELECTION);setOpen(false);});
+  auto* native=G_OBJECT(window->getControl()->getActionDatabase()->getAction(Action::MATH_SELECTION).get());
+  g_object_set_data_full(G_OBJECT(formula),"radial-native-action",g_object_ref(native),g_object_unref);
+  g_signal_connect_object(native,"notify::state",G_CALLBACK(xoj::radial::syncActionButton),formula,GConnectFlags(0));
+  xoj::radial::syncActionButton(native,nullptr,formula);
+ }
  for(size_t i=0;i<options.size();++i) {options[i]->angle=-PI/2+2*PI*i/options.size();gtk_widget_set_visible(options[i]->widget,open);}
  settingsProgress=0;animate();
 }
 void RadialMenu::setOpen(bool value) {
+ cancelHover();settingsOpenedByHover=false;
  closePopover();open=value;
  if(value) {
   gtk_widget_set_visible(fixed,enabled);
@@ -381,6 +422,7 @@ void RadialMenu::openAtPointer() {
  setOpen(true);save();gtk_widget_queue_resize(GTK_WIDGET(overlay));
 }
 void RadialMenu::setEnabled(bool value) {
+ cancelHover();
  enabled=value;closePopover();open=false;expanded=false;settingsOpen=false;progress=0;settingsProgress=0;
  updateHubIcon();
  if(tick) {gtk_widget_remove_tick_callback(fixed,tick);tick=0;}
@@ -456,7 +498,8 @@ void RadialMenu::layout() {
  double optionRadius=compact?toolRadius:std::min(diameter/2-28,toolRadius+62);
  auto sensitive=[&](GtkWidget* widget,bool ready) {
   bool nativeEnabled=true;
-  if(const char* name=gtk_actionable_get_action_name(GTK_ACTIONABLE(widget))) {
+  if(auto* action=static_cast<GAction*>(g_object_get_data(G_OBJECT(widget),"radial-native-action")))nativeEnabled=g_action_get_enabled(action);
+  else if(const char* name=gtk_actionable_get_action_name(GTK_ACTIONABLE(widget))) {
    auto* action=g_action_map_lookup_action(G_ACTION_MAP(window->getWindow()),g_str_has_prefix(name,"win.")?name+4:name);
    nativeEnabled=action&&g_action_get_enabled(action);
   }
@@ -532,6 +575,7 @@ gboolean RadialMenu::hubEvent(GdkEvent* event) {
 }
 
 void RadialMenu::closePopover() {
+ popoverOpenedByHover=false;
  if(popoverCloseIdle) {g_source_remove(popoverCloseIdle);popoverCloseIdle=0;}
  if(popover){auto* p=popover;popover=nullptr;gtk_widget_destroy(p);}
 }
@@ -556,7 +600,7 @@ void RadialMenu::showToolOptions(GtkWidget* anchor, Option option) {
  }
 }
 void RadialMenu::panel(GtkWidget* anchor,const char* title,std::function<void(GtkWidget*)> populate) {
- if(popover&&gtk_popover_get_relative_to(GTK_POPOVER(popover))==anchor) {closePopover();return;}
+ if(popover&&gtk_popover_get_relative_to(GTK_POPOVER(popover))==anchor) {if(popoverOpenedByHover){popoverOpenedByHover=false;return;}closePopover();return;}
  closePopover();popover=gtk_popover_new(anchor);gtk_popover_set_modal(GTK_POPOVER(popover),false);
  auto* box=gtk_box_new(GTK_ORIENTATION_VERTICAL,5);gtk_style_context_add_class(gtk_widget_get_style_context(box),"radial-panel");
  gtk_box_pack_start(GTK_BOX(box),gtk_label_new(title),false,false,2);populate(box);
