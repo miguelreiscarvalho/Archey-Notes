@@ -6,6 +6,12 @@ O Archey Notes combina o editor nativo do Xournal++ com um ambiente de estudos e
 
 Este é um projeto independente, derivado do [Xournal++](https://github.com/xournalpp/xournalpp). Não é uma versão oficial nem possui vínculo com sua equipe. O editor original, seus autores e as bibliotecas de terceiros mantêm os respectivos créditos e licenças.
 
+## Código desta branch
+
+Esta revisão inclui a biblioteca por semestre, prévias de página, modelos importados, ajustes para múltiplos monitores e submenus radiais ao passar o ponteiro. A conversão opcional de fórmulas em LaTeX envia o recorte selecionado para processamento externo. Consulte [Privacidade](PRIVACY.md) antes de ativá-la.
+
+Os arquivos ZIP de Releases correspondem às respectivas tags e podem ter menos recursos do que esta branch.
+
 ## O que esta versão traz
 
 - Ambiente de estudos com matérias, capítulos e organização de anotações.

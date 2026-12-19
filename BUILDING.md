@@ -26,6 +26,10 @@ Defina `XOURNAL_LAB_ROOT` para a raiz de um runtime portátil de desenvolvimento
 
 Os ensaios `--smoke-test`, `--sidebar-motion-test` e `--workspace-smoke-test` são internos. Utilize exclusivamente um runtime descartável e `XOURNAL_WORKSPACE_QA` para os testes que criam documentos. O teste de integração Python requer um runtime de desenvolvimento; os testes unitários usam diretórios temporários.
 
+## Conversão opcional de fórmulas
+
+Para o login no ChatGPT, execute `workflow/Install-ChatGptBridge.ps1 -LabRoot <raiz-do-runtime> -SourceExecutable <caminho-do-opencode.exe>` no PowerShell com o OpenCode 2.2.4. O script verifica a versão e instala o executável em `tools/opencode`. Entre pela opção **IA · Fórmulas**. O modo API dispensa o OpenCode. Para compilar a expressão, configure o ambiente LaTeX do editor.
+
 ## Traços
 
 Execute `scripts/Build-Recognition.ps1` no PowerShell. Requer .NET Framework e a API Microsoft.Ink do próprio Windows. O projeto não inclui nem fornece o reconhecedor linguístico do Windows. Instale o recurso de escrita à mão pt-BR para testar conversão. O adaptador foi separado da interface original do Traços e não utiliza seus arquivos de recuperação ou histórico.
