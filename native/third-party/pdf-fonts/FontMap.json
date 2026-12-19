@@ -1,0 +1,105 @@
+{
+  "upstream": "https://github.com/ArtifexSoftware/urw-base35-fonts/tree/20200910",
+  "license": "AGPL-3.0 with the upstream PDF/PostScript embedding exception",
+  "modifications": "None. Filenames are aliases for Poppler Windows lookup; font bytes are unchanged.",
+  "fonts": [
+    {
+      "pdfFamily": "Courier",
+      "file": "n022003l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/NimbusMonoPS-Regular.t1",
+      "sha256": "b1c0f23ba9732ee495ea52658684dc36064d3c439ac81b7dfcf922e790e5160f",
+      "bytes": 140353
+    },
+    {
+      "pdfFamily": "Courier-Bold",
+      "file": "n022004l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/NimbusMonoPS-Bold.t1",
+      "sha256": "63e2c80d0e6983c68dd986f7044944e9f58463f8bb118c21fb4372c298906b18",
+      "bytes": 155992
+    },
+    {
+      "pdfFamily": "Courier-Oblique",
+      "file": "n022023l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/NimbusMonoPS-Italic.t1",
+      "sha256": "0db4cd31b146794a931de48ca15f8bad3252ad744deb651a582f75af4c7ae8df",
+      "bytes": 142983
+    },
+    {
+      "pdfFamily": "Courier-BoldOblique",
+      "file": "n022024l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/NimbusMonoPS-BoldItalic.t1",
+      "sha256": "f9006fd0749c906fe51a570bb246883e0af127eff2ca13cdbd250db3e5a1cec9",
+      "bytes": 154177
+    },
+    {
+      "pdfFamily": "Helvetica",
+      "file": "n019003l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/NimbusSans-Regular.t1",
+      "sha256": "779a9c820bbe8b470d36e77bcf949eef7bf1b889184274ba0f51da4c8c883cfa",
+      "bytes": 104001
+    },
+    {
+      "pdfFamily": "Helvetica-Bold",
+      "file": "n019004l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/NimbusSans-Bold.t1",
+      "sha256": "ebf5ba685a44a194cc61ba3e34a1bf4718980871e5b72304ba9633411c7d6391",
+      "bytes": 107795
+    },
+    {
+      "pdfFamily": "Helvetica-Oblique",
+      "file": "n019023l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/NimbusSans-Italic.t1",
+      "sha256": "b0527ec015601b5d29eecdb75a982b39fe316d5d53caf45108d712f99debe98e",
+      "bytes": 120927
+    },
+    {
+      "pdfFamily": "Helvetica-BoldOblique",
+      "file": "n019024l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/NimbusSans-BoldItalic.t1",
+      "sha256": "73871c05c5c4670d39b690b802aacd5369b9209256ff3abe7db755c276e2deda",
+      "bytes": 123308
+    },
+    {
+      "pdfFamily": "Times-Roman",
+      "file": "n021003l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/NimbusRoman-Regular.t1",
+      "sha256": "cd63681b669f41d2b1cc828a6e26eeeee668ae3f9144f6ae2c1bad971fc146f2",
+      "bytes": 133527
+    },
+    {
+      "pdfFamily": "Times-Bold",
+      "file": "n021004l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/NimbusRoman-Bold.t1",
+      "sha256": "4d31149fe14fb8fb9f84f8c6171eb90a654b6f7c4db8213a6e501b32e712e290",
+      "bytes": 133004
+    },
+    {
+      "pdfFamily": "Times-Italic",
+      "file": "n021023l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/NimbusRoman-Italic.t1",
+      "sha256": "0c5cc5161c325440ed7a9de00869535e8f10f0eeccf1e65dbcd2c387ffbc1eb4",
+      "bytes": 142085
+    },
+    {
+      "pdfFamily": "Times-BoldItalic",
+      "file": "n021024l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/NimbusRoman-BoldItalic.t1",
+      "sha256": "4a305bcf1950e2db6bb03ed68715a74930d00d630661d6e0c03375b3cc983888",
+      "bytes": 140953
+    },
+    {
+      "pdfFamily": "Symbol",
+      "file": "s050000l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/StandardSymbolsPS.t1",
+      "sha256": "b2f78d6ad103708a4483f75087c6ecb71753e9210170c14462b37ef05a3f957a",
+      "bytes": 31444
+    },
+    {
+      "pdfFamily": "ZapfDingbats",
+      "file": "d050000l.pfa",
+      "source": "https://raw.githubusercontent.com/ArtifexSoftware/urw-base35-fonts/20200910/fonts/D050000L.t1",
+      "sha256": "51cc2fe0953718f9fc93e0de7853a700557cc8d0cd58089c9a2d531d06c8fa4b",
+      "bytes": 43343
+    }
+  ]
+}

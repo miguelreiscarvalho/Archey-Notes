@@ -368,6 +368,22 @@ install(DIRECTORY palettes
         COMPONENT xournalpp
         )
 
+# Poppler's Windows backend looks for its standard PDF fallback fonts in
+# <application>/share/fonts. Ship them with the portable app, not in Windows.
+if (WIN32)
+    install(DIRECTORY third-party/pdf-fonts/fonts/
+            DESTINATION "share/fonts"
+            COMPONENT xournalpp
+            FILES_MATCHING PATTERN "*.pfa")
+    install(FILES third-party/pdf-fonts/LICENSE
+                  third-party/pdf-fonts/COPYING
+                  third-party/pdf-fonts/README.md
+                  third-party/pdf-fonts/FontMap.json
+            DESTINATION "share/licenses/archey-pdf-fonts"
+            COMPONENT xournalpp)
+endif ()
+
+
 # Install desktop shortcuts for Linux
 if (${INSTALL_DESKTOP_FILES})
     message("Installing desktop files")
