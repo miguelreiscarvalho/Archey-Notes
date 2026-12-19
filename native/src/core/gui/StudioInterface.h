@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <memory>
 #include <vector>
 #include <gtk/gtk.h>
 #include "control/ToolEnums.h"
@@ -8,6 +9,7 @@
 #include "RadialMenu.h"
 
 class MainWindow;
+class PageSettingsPanel;
 
 /** Compact native chrome. Document input and tool state remain owned by Control. */
 class StudioInterface {
@@ -21,6 +23,7 @@ public:
 private:
     struct Context { GtkWidget* widget; ToolCapabilities capability; Action action; };
     MainWindow* window;
+    std::unique_ptr<PageSettingsPanel> pageSettings;
     RadialMenu* radial;
     GtkOverlay* overlay;
     GtkWidget *header, *dock, *toolRow, *contextRow, *title, *subtitle, *modePicker;

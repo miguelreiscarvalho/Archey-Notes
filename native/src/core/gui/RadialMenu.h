@@ -33,6 +33,8 @@ private:
     GtkWidget* popover = nullptr;
     GSimpleAction* visibility;
     GSimpleAction* summon;
+    GSimpleAction* shortcutOnlyAction;
+    bool shortcutOnly = false;
     std::vector<std::unique_ptr<Item>> tools, options;
     std::vector<GObject*> watched;
     guint tick = 0, refreshIdle = 0, popoverCloseIdle = 0;
@@ -61,6 +63,7 @@ private:
     void setOpen(bool value);
     void openAtPointer();
     void setEnabled(bool value);
+    void setShortcutOnly(bool value);
     void save();
     void closePopover();
     void closePopoverAfterSelection();

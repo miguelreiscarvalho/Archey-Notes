@@ -163,6 +163,49 @@ void PageBackgroundChangeController::changeCurrentPageSize(const PaperSize& page
     }
 }
 
+void PageBackgroundChangeController::changeCurrentPageImageBackground(BackgroundImage image) {
+    if (!image.getPixbuf() || !control->getCurrentPage()) return;
+    control->clearSelectionEndText();
+    const auto pageNr=control->getCurrentPageNo();
+    auto* doc=control->getDocument();
+    doc->lock();
+    auto page=doc->getPage(pageNr);
+    const auto width=page->getWidth(),height=page->getHeight();
+    // Reuse the native transaction and embedding path. A photographed sheet
+    // must not resize an existing page to the camera's pixel dimensions.
+    image.setAttach(true);
+    auto undo=commitPageTypeChange(pageNr,PageType(PageTypeFormat::Image),std::move(image));
+    page->setSize(width,height);
+    doc->unlock();
+    if(undo)control->getUndoRedoHandler()->addUndoAction(std::move(undo));
+    control->firePageChanged(pageNr);
+    control->updateBackgroundSizeButton();
+    control->getWindow()->getMenubar()->getPageTypeSubmenu().setSelectedPT(PageType(PageTypeFormat::Image));
+}
+
+namespace {
+class PageColorChange final: public UndoAction {
+    Color before,after;
+    bool apply(Control* control,Color color){
+        auto* doc=control->getDocument();doc->lock();auto number=doc->indexOf(page);
+        if(number==npos){doc->unlock();return false;}
+        page->setBackgroundColor(color);doc->unlock();control->firePageChanged(number);return true;
+    }
+public:
+    PageColorChange(PageRef target,Color before,Color after):UndoAction("PageColorChange"),before(before),after(after){page=std::move(target);}
+    bool undo(Control* control)override{return apply(control,before);}
+    bool redo(Control* control)override{return apply(control,after);}
+    std::string getText()override{return "Cor do papel alterada";}
+};
+}
+void PageBackgroundChangeController::changeCurrentPageColor(Color color){
+    auto target=control->getCurrentPage();if(!target||target->getBackgroundType().isSpecial())return;
+    control->clearSelectionEndText();auto old=target->getBackgroundColor();if(old==color)return;
+    auto* doc=control->getDocument();doc->lock();target->setBackgroundColor(color);doc->unlock();
+    control->getUndoRedoHandler()->addUndoAction(std::make_unique<PageColorChange>(target,old,color));
+    control->firePageChanged(control->getCurrentPageNo());
+}
+
 void PageBackgroundChangeController::setPageTypeForNewPages(const std::optional<PageType>& pt) {
     this->pageTypeForNewPages = pt;
 }

@@ -25,6 +25,35 @@ GtkWidget* textButton(const char* text, std::function<void()> callback) {
         +[](gpointer p,GClosure*){delete static_cast<std::function<void()>*>(p);},GConnectFlags(0));
     return b;
 }
+#ifdef _WIN32
+struct TransientWindow {GtkWindow* window;int depth;};
+std::vector<TransientWindow> visibleTransients(GtkWidget* editor){
+    std::vector<TransientWindow> result;auto* windows=gtk_window_list_toplevels();
+    for(auto* item=windows;item;item=item->next){auto* window=GTK_WINDOW(item->data);if(!gtk_widget_get_visible(GTK_WIDGET(window)))continue;
+        auto* owner=gtk_window_get_transient_for(window);
+        for(int depth=1;owner&&depth<32;++depth){if(GTK_WIDGET(owner)==editor){result.push_back({window,depth});break;}owner=gtk_window_get_transient_for(owner);}
+    }
+    g_list_free(windows);std::sort(result.begin(),result.end(),[](auto& a,auto& b){return a.depth<b.depth;});return result;
+}
+void followOwner(const std::vector<TransientWindow>& dialogs,HWND host,int dx,int dy,bool moved){
+    MONITORINFO monitor{};monitor.cbSize=sizeof(monitor);GetMonitorInfo(MonitorFromWindow(host,MONITOR_DEFAULTTONEAREST),&monitor);
+    GtkWindow* recovered=nullptr;
+    for(auto& item:dialogs){auto* widget=GTK_WIDGET(item.window);auto* surface=gtk_widget_get_window(widget);if(!surface)continue;
+        auto handle=static_cast<HWND>(gdk_win32_window_get_handle(surface));
+        if(!IsWindowVisible(handle)){gtk_widget_hide(widget);gtk_widget_show(widget);recovered=item.window;}
+        if(!moved)continue;
+        RECT bounds;GetWindowRect(handle,&bounds);int width=bounds.right-bounds.left,height=bounds.bottom-bounds.top;
+        int maxWidth=std::max(200L,monitor.rcWork.right-monitor.rcWork.left-24),maxHeight=std::max(160L,monitor.rcWork.bottom-monitor.rcWork.top-24);
+        int scale=std::max(1,gtk_widget_get_scale_factor(widget));
+        if(width>maxWidth||height>maxHeight)gtk_window_resize(item.window,std::min(width,maxWidth)/scale,std::min(height,maxHeight)/scale);
+        int x=std::clamp(int(bounds.left)+dx,int(monitor.rcWork.left)+12,std::max(int(monitor.rcWork.left)+12,int(monitor.rcWork.right)-std::min(width,maxWidth)-12));
+        int y=std::clamp(int(bounds.top)+dy,int(monitor.rcWork.top)+12,std::max(int(monitor.rcWork.top)+12,int(monitor.rcWork.bottom)-std::min(height,maxHeight)-12));
+        int rootX=0,rootY=0;gdk_window_get_origin(surface,&rootX,&rootY);POINT client{0,0};ClientToScreen(handle,&client);
+        gtk_window_move(item.window,rootX+(x-client.x)/scale,rootY+(y-client.y)/scale);
+    }
+    if(recovered)gtk_window_present(recovered);
+}
+#endif
 }
 DocumentTabs::DocumentTabs(GtkApplication* app,GladeSearchpath* resources,Control* first,MainWindow* window,bool disableAudio):
     app(app),resources(resources),disableAudio(disableAudio) {
@@ -60,6 +89,7 @@ DocumentTabs::DocumentTabs(GtkApplication* app,GladeSearchpath* resources,Contro
                     std::error_code ec;fs::remove(fs::path(std::u8string_view(reinterpret_cast<const char8_t*>(full))),ec);
                     if(g_strcmp0(operation,"next")==0)g_action_group_activate_action(G_ACTION_GROUP(self->current->window->getWindow()),"document-tab-next",nullptr);
                     if(g_strcmp0(operation,"close")==0)self->close(self->current);
+                    if(g_str_has_prefix(operation,"page:"))g_action_group_activate_action(G_ACTION_GROUP(self->current->window->getWindow()),"page-settings-qa",g_variant_new_string(operation+5));
                     g_free(operation);
                 }
                 g_free(full);break;
@@ -233,6 +263,7 @@ void DocumentTabs::updateHost() {
     int width=std::max(1,static_cast<int>(value("width")*sx)),height=std::max(1,static_cast<int>(value("height")*sy));
     bool visible=g_key_file_get_boolean(config,"layout","visible",nullptr);g_key_file_unref(config);
     auto* state=g_key_file_new();int count=0;
+    int dialogCount=0;
     for(auto& p:pages)if(!p->closed&&gtk_widget_get_realized(p->window->getWindow())){
         auto hwnd=static_cast<HWND>(gdk_win32_window_get_handle(gtk_widget_get_window(p->window->getWindow())));
         if(!p->hosted){
@@ -246,7 +277,10 @@ void DocumentTabs::updateHost() {
             if(!p->hosted)continue;
         }
         POINT origin{0,0};ClientToScreen(parent,&origin);
-        bool show=visible&&p.get()==current&&IsWindowVisible(parent)&&!IsIconic(parent);
+        const auto transients=visibleTransients(p->window->getWindow());
+        // Hiding a native owner can leave its GTK-modal descendants invisible
+        // but still holding the modal grab. Defer owner hiding until they close.
+        bool show=(visible||!transients.empty())&&p.get()==current&&IsWindowVisible(parent)&&!IsIconic(parent);
         bool mapping=show&&!gtk_widget_get_visible(p->window->getWindow());
         if(mapping)p->hostX=p->hostY=-1;
         int screenX=origin.x+x,screenY=origin.y+y;
@@ -254,6 +288,8 @@ void DocumentTabs::updateHost() {
         bool drift=show&&(std::abs(actual.left-screenX)>2||std::abs(actual.top-screenY)>2)&&
                    g_get_monotonic_time()-p->lastGeometryUpdate>250000;
         int scale=std::max(1,gtk_widget_get_scale_factor(p->window->getWindow()));
+        int deltaX=p->hostX==-1?0:screenX-p->hostX,deltaY=p->hostY==-1?0:screenY-p->hostY;
+        bool hostMoved=p->hostX!=-1&&(deltaX||deltaY||width!=p->hostWidth||height!=p->hostHeight||scale!=p->hostScale);
         if(p.get()==current&&(screenX!=p->hostX||screenY!=p->hostY||width!=p->hostWidth||height!=p->hostHeight||scale!=p->hostScale||drift)){
             // GTK owns allocation and the backing surface. Raw SetWindowPos
             // races its queued paints and can leave copied strips on Windows.
@@ -274,10 +310,22 @@ void DocumentTabs::updateHost() {
             p->hostX=screenX;p->hostY=screenY;p->hostWidth=width;p->hostHeight=height;++p->geometryUpdates;p->lastGeometryUpdate=g_get_monotonic_time();
         }
         gtk_widget_set_visible(p->window->getWindow(),show);
+        if(show)followOwner(transients,parent,deltaX,deltaY,hostMoved);
         auto group=std::string("window")+std::to_string(count++);
         g_key_file_set_boolean(state,group.c_str(),"visible",IsWindowVisible(hwnd));
         g_key_file_set_boolean(state,group.c_str(),"attached",GetWindow(hwnd,GW_OWNER)==parent);
         g_key_file_set_integer(state,group.c_str(),"gtkScale",scale);
+        auto* topLevels=gtk_window_list_toplevels();
+        for(auto* item=topLevels;item;item=item->next){
+            auto* dialog=GTK_WINDOW(item->data);if(!gtk_widget_get_visible(GTK_WIDGET(dialog)))continue;
+            auto* owner=gtk_window_get_transient_for(dialog);bool belongs=false;
+            for(int depth=0;owner&&depth<32;++depth){if(GTK_WIDGET(owner)==p->window->getWindow()){belongs=true;break;}owner=gtk_window_get_transient_for(owner);}
+            if(!belongs||!gtk_widget_get_realized(GTK_WIDGET(dialog)))continue;
+            auto handle=static_cast<HWND>(gdk_win32_window_get_handle(gtk_widget_get_window(GTK_WIDGET(dialog))));RECT bounds;GetWindowRect(handle,&bounds);
+            auto key=std::string("dialog")+std::to_string(dialogCount++);auto* title=gtk_window_get_title(dialog);
+            g_key_file_set_string(state,key.c_str(),"title",title?title:"");g_key_file_set_boolean(state,key.c_str(),"visible",IsWindowVisible(handle));g_key_file_set_boolean(state,key.c_str(),"modal",gtk_window_get_modal(dialog));g_key_file_set_boolean(state,key.c_str(),"active",gtk_window_is_active(dialog));g_key_file_set_integer(state,key.c_str(),"x",bounds.left);g_key_file_set_integer(state,key.c_str(),"y",bounds.top);g_key_file_set_integer(state,key.c_str(),"width",bounds.right-bounds.left);g_key_file_set_integer(state,key.c_str(),"height",bounds.bottom-bounds.top);
+        }
+        g_list_free(topLevels);
         // Diagnostic values are read-only; use optional entry points so older
         // Windows versions retain the existing fallback behavior.
         using WindowDpi=UINT(WINAPI*)(HWND);

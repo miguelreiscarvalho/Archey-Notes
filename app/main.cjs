@@ -192,6 +192,10 @@ async function createWindow() {
   }, true);
   window.once('ready-to-show', () => window.show());
   await window.loadFile(page);
+  if (process.argv.includes('--page-dialogs-smoke') && process.env.XOURNAL_WORKSPACE_QA) {
+    window.setTitle('Archey Notes — Teste de páginas');
+    await require('./page-dialogs-smoke.cjs')({window,workspace}); return;
+  }
   if (process.argv.includes('--clean-release-smoke-test') && process.env.XOURNAL_WORKSPACE_QA) {
     await require('./clean-release-smoke.cjs')({window,workspace,app,root}); return;
   }

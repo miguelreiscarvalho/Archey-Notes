@@ -36,6 +36,8 @@ public:
 
 public:
     void changeCurrentPageBackground(const PageType& pageType);
+    void changeCurrentPageImageBackground(BackgroundImage image);
+    void changeCurrentPageColor(Color color);
     void changeCurrentPageSize(const PaperSize& pageSize);
     /**
      * @brief (Un)set the page type for newly created pages

@@ -1,4 +1,5 @@
 #include "RadialMenu.h"
+#include "RadialActionButton.h"
 #include "RadialMenuGeometry.h"
 #include "WindowUiActions.h"
 #include <algorithm>
@@ -62,6 +63,7 @@ RadialMenu::RadialMenu(MainWindow* window,GtkOverlay* overlay):window(window),ov
  auto* config=g_key_file_new();
  if(g_key_file_load_from_file(config,configPath.c_str(),G_KEY_FILE_NONE,nullptr)) {
   enabled=g_key_file_get_boolean(config,"menu","enabled",nullptr);
+  shortcutOnly=g_key_file_get_boolean(config,"menu","shortcut-only",nullptr);
   x=g_key_file_get_double(config,"menu","x",nullptr);y=g_key_file_get_double(config,"menu","y",nullptr);
   if(!std::isfinite(x)||!std::isfinite(y)) {x=-1;y=-1;}
  }
@@ -158,6 +160,10 @@ RadialMenu::RadialMenu(MainWindow* window,GtkOverlay* overlay):window(window),ov
   static_cast<RadialMenu*>(data)->openAtPointer();
  })),this);
  g_action_map_add_action(G_ACTION_MAP(window->getWindow()),G_ACTION(summon));
+ shortcutOnlyAction=g_simple_action_new_stateful("radial-shortcut-only",nullptr,g_variant_new_boolean(shortcutOnly));
+ g_signal_connect(shortcutOnlyAction,"activate",G_CALLBACK((+[](GSimpleAction*,GVariant*,gpointer data){auto* self=static_cast<RadialMenu*>(data);self->setShortcutOnly(!self->shortcutOnly);})),this);
+ g_signal_connect(shortcutOnlyAction,"change-state",G_CALLBACK((+[](GSimpleAction*,GVariant* value,gpointer data){if(value&&g_variant_is_of_type(value,G_VARIANT_TYPE_BOOLEAN))static_cast<RadialMenu*>(data)->setShortcutOnly(g_variant_get_boolean(value));})),this);
+ g_action_map_add_action(G_ACTION_MAP(window->getWindow()),G_ACTION(shortcutOnlyAction));
  const char* summonKeys[]={"<Control>space",nullptr};
  gtk_application_set_accels_for_action(gtk_window_get_application(GTK_WINDOW(window->getWindow())),"win.radial-menu-at-pointer",summonKeys);
  auto* db=window->getControl()->getActionDatabase();
@@ -192,12 +198,13 @@ RadialMenu::RadialMenu(MainWindow* window,GtkOverlay* overlay):window(window),ov
  g_signal_connect(window->getWindow(),"key-press-event",G_CALLBACK((+[](GtkWidget*,GdkEventKey* e,gpointer data)->gboolean {
   auto* self=static_cast<RadialMenu*>(data);
   if(e->keyval!=GDK_KEY_Escape||!self->open)return false;
+  if(self->shortcutOnly){self->setOpen(false);return true;}
   if(self->popover)self->closePopover();
   else if(self->settingsOpen) {self->settingsOpen=false;self->animate();}
   else self->setOpen(false);
   return true;
  })),this);
- refresh();layout();gtk_widget_set_visible(fixed,enabled);
+ refresh();layout();gtk_widget_set_visible(fixed,enabled&&!shortcutOnly);
 }
 
 RadialMenu::~RadialMenu() {
@@ -207,6 +214,7 @@ RadialMenu::~RadialMenu() {
  g_signal_handlers_disconnect_by_data(overlay,this);g_signal_handlers_disconnect_by_data(window->getWindow(),this);
  g_action_map_remove_action(G_ACTION_MAP(window->getWindow()),"radial-menu");g_object_unref(visibility);
  g_action_map_remove_action(G_ACTION_MAP(window->getWindow()),"radial-menu-at-pointer");g_object_unref(summon);
+ g_action_map_remove_action(G_ACTION_MAP(window->getWindow()),"radial-shortcut-only");g_object_unref(shortcutOnlyAction);
  gtk_widget_destroy(fixed);gtk_widget_destroy(catcher);
 }
 
@@ -247,6 +255,7 @@ void RadialMenu::bind(GtkWidget* widget,Action action,GVariant* target) {
 void RadialMenu::activate(Action action,GVariant* target) {
  auto* a=G_ACTION(window->getControl()->getActionDatabase()->getAction(action).get());
  if(!g_action_get_enabled(a))return;
+ if(shortcutOnly&&open&&(action==Action::SELECT_FONT||action==Action::SELECT_COLOR||action==Action::TOOL_PEN_FILL_OPACITY||action==Action::TOOL_HIGHLIGHTER_FILL_OPACITY))setOpen(false);
  if(target) {g_variant_ref_sink(target);g_action_activate(a,target);g_variant_unref(target);}
  else g_action_activate(a,nullptr);
  scheduleRefresh();
@@ -328,7 +337,10 @@ void RadialMenu::rebuildOptions() {
  if(active==TOOL_ERASER)add("Modo","tool-eraser",[this](auto* w){erasers(w);});
  if(tool->hasCapability(TOOL_CAP_FILL)) {
   auto a=active==TOOL_HIGHLIGHTER?Action::TOOL_HIGHLIGHTER_FILL:Action::TOOL_PEN_FILL;
-  auto* widget=add("Preencher","fill",[](auto*){},true);options.back()->click=[]{};bind(widget,a);
+  auto* widget=add("Preencher","fill",[](auto*){},false);options.back()->click=[this]{if(shortcutOnly&&open)closePopoverAfterSelection();};bind(widget,a);
+  auto* native=G_OBJECT(window->getControl()->getActionDatabase()->getAction(a).get());
+  g_signal_connect_object(native,"notify::state",G_CALLBACK(xoj::radial::syncActionButton),widget,GConnectFlags(0));
+  xoj::radial::syncActionButton(native,nullptr,widget);
   add("Opacidade","fill-opacity",[this](auto*) {closePopover();activate(active==TOOL_HIGHLIGHTER?Action::TOOL_HIGHLIGHTER_FILL_OPACITY:Action::TOOL_PEN_FILL_OPACITY);});
  }
  if(active==TOOL_TEXT)add("Fonte","tool-text",[this](auto*) {activate(Action::SELECT_FONT);});
@@ -339,6 +351,7 @@ void RadialMenu::rebuildOptions() {
 void RadialMenu::setOpen(bool value) {
  closePopover();open=value;
  if(value) {
+  gtk_widget_set_visible(fixed,enabled);
   expanded=true;settingsOpen=false;settingsProgress=0;
   for(auto& item:tools)gtk_widget_show(item->widget);
   for(auto& item:options)gtk_widget_hide(item->widget);
@@ -373,14 +386,31 @@ void RadialMenu::setEnabled(bool value) {
  if(tick) {gtk_widget_remove_tick_callback(fixed,tick);tick=0;}
  for(auto* group:{&tools,&options})for(auto& item:*group)gtk_widget_hide(item->widget);
  gtk_widget_hide(catcher);gtk_widget_hide(pager);
- layout();gtk_widget_set_visible(fixed,enabled);gtk_widget_queue_resize(GTK_WIDGET(overlay));
+ layout();gtk_widget_set_visible(fixed,enabled&&!shortcutOnly);gtk_widget_queue_resize(GTK_WIDGET(overlay));
  g_simple_action_set_state(visibility,g_variant_new_boolean(value));save();
 }
 void RadialMenu::save() {
  auto* key=g_key_file_new();g_key_file_set_boolean(key,"menu","enabled",enabled);
+ g_key_file_set_boolean(key,"menu","shortcut-only",shortcutOnly);
  g_key_file_set_double(key,"menu","x",x);g_key_file_set_double(key,"menu","y",y);
  gsize size;auto* data=g_key_file_to_data(key,&size,nullptr);g_file_set_contents(configPath.c_str(),data,size,nullptr);
  g_free(data);g_key_file_unref(key);
+}
+void RadialMenu::setShortcutOnly(bool value) {
+ if(shortcutOnly==value)return;
+ shortcutOnly=value;g_simple_action_set_state(shortcutOnlyAction,g_variant_new_boolean(value));
+ setEnabled(enabled);
+ // Every document has a native window; keep this user preference consistent.
+ auto* app=gtk_window_get_application(GTK_WINDOW(window->getWindow()));
+ if(!app)return;
+ for(auto* item=gtk_application_get_windows(app);item;item=item->next){
+  if(!G_IS_ACTION_MAP(item->data))continue;
+  auto* action=g_action_map_lookup_action(G_ACTION_MAP(item->data),"radial-shortcut-only");
+  if(!action)continue;
+  auto* state=g_action_get_state(action);
+  bool different=state&&g_variant_get_boolean(state)!=value;if(state)g_variant_unref(state);
+  if(different)g_action_change_state(action,g_variant_new_boolean(value));
+ }
 }
 void RadialMenu::animate() {
  if(tick)return;lastFrame=0;
@@ -407,7 +437,9 @@ bool RadialMenu::frame(GdkFrameClock* clock) {
   if(wasExpanded)updateHubIcon();
   for(auto* group:{&tools,&options})for(auto& item:*group)gtk_widget_hide(item->widget);
  }
- layout();gtk_widget_queue_resize(GTK_WIDGET(overlay));return moving;
+ layout();gtk_widget_queue_resize(GTK_WIDGET(overlay));
+ if(shortcutOnly&&!open&&progress==0&&!pressed){gtk_widget_hide(fixed);return false;}
+ return moving;
 }
 void RadialMenu::layout() {
  double center=expanded?diameter/2:32;
@@ -494,7 +526,7 @@ gboolean RadialMenu::hubEvent(GdkEvent* event) {
  }
  if(up&&pressed) {
   pressed=false;touching=false;if(gtk_widget_has_grab(hub))gtk_grab_remove(hub);
-  if(dragged)save();else setOpen(!open);return true;
+  if(dragged){save();if(shortcutOnly)setOpen(false);}else setOpen(!open);return true;
  }
  return true;
 }
@@ -504,11 +536,11 @@ void RadialMenu::closePopover() {
  if(popover){auto* p=popover;popover=nullptr;gtk_widget_destroy(p);}
 }
 void RadialMenu::closePopoverAfterSelection() {
- if(!popover||popoverCloseIdle)return;
+ if((!popover&&!(shortcutOnly&&open))||popoverCloseIdle)return;
  // Let GtkActionable apply the chosen color before destroying the clicked widget.
  // Closing/replacing the panel cancels this idle, so it can never dismiss a newer panel.
  popoverCloseIdle=g_idle_add(+[](gpointer data)->gboolean {
-  auto* self=static_cast<RadialMenu*>(data);self->popoverCloseIdle=0;self->closePopover();return G_SOURCE_REMOVE;
+  auto* self=static_cast<RadialMenu*>(data);self->popoverCloseIdle=0;self->closePopover();if(self->shortcutOnly&&self->open)self->setOpen(false);return G_SOURCE_REMOVE;
  },this);
 }
 void RadialMenu::dismissOptions() { closePopover(); setOpen(false); }
@@ -536,9 +568,12 @@ void RadialMenu::panel(GtkWidget* anchor,const char* title,std::function<void(Gt
  gtk_widget_show_all(scroll);gtk_popover_popup(GTK_POPOVER(popover));
 }
 void RadialMenu::panelAction(GtkWidget* box,const char* label,Action action,GVariant* target,const char* icon) {
- auto* button=gtk_toggle_button_new_with_label(label);bind(button,action,target);
+ auto name=std::string("win.")+Action_toString(action);
+ auto* native=G_ACTION(window->getControl()->getActionDatabase()->getAction(action).get());
+ auto* button=xoj::radial::actionButton(label,name.c_str(),native,target);
  if(icon) {auto name=IconNameHelper(window->getControl()->getSettings()).iconName(icon);gtk_button_set_image(GTK_BUTTON(button),gtk_image_new_from_icon_name(name.c_str(),GTK_ICON_SIZE_BUTTON));gtk_button_set_always_show_image(GTK_BUTTON(button),true);}
  gtk_box_pack_start(GTK_BOX(box),button,false,false,0);
+ g_signal_connect_after(button,"clicked",G_CALLBACK((+[](GtkButton*,gpointer data){auto* self=static_cast<RadialMenu*>(data);if(self->shortcutOnly&&self->open)self->closePopoverAfterSelection();})),this);
 }
 void RadialMenu::sizes(GtkWidget* anchor) {
  panel(anchor,"Espessura",[this](auto* box) {

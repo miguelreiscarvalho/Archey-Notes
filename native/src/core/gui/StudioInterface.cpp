@@ -4,6 +4,7 @@
 #include <cmath>
 #include <sstream>
 #include "MainWindow.h"
+#include "PageSettingsPanel.h"
 #include "IconNameHelper.h"
 #include "WindowUiActions.h"
 #include "control/Control.h"
@@ -239,6 +240,18 @@ StudioInterface::StudioInterface(MainWindow* window, GtkOverlay* overlay, Radial
     gtk_box_pack_start(GTK_BOX(footer), pageLabel, false, false, 4);
     actionButton(footer, "Próxima página", "go-next", Action::GOTO_NEXT);
     actionButton(footer, "Nova página", "page-add", Action::NEW_PAGE_AFTER);
+    pageSettings=std::make_unique<PageSettingsPanel>(window);
+    auto* pageSettingsButton=iconButton("Configurações de página e modelos do usuário","document-page-setup");
+    gtk_box_pack_start(GTK_BOX(footer),pageSettingsButton,false,false,0);
+    auto* pageSettingsAction=g_simple_action_new("page-settings",nullptr);
+    g_signal_connect(pageSettingsAction,"activate",G_CALLBACK((+[](GSimpleAction*,GVariant*,gpointer data){static_cast<StudioInterface*>(data)->pageSettings->show();})),this);
+    g_action_map_add_action(G_ACTION_MAP(window->getWindow()),G_ACTION(pageSettingsAction));g_object_unref(pageSettingsAction);
+    gtk_actionable_set_action_name(GTK_ACTIONABLE(pageSettingsButton),"win.page-settings");
+    if(g_getenv("XOURNAL_WORKSPACE_QA")){
+        auto* qa=g_simple_action_new("page-settings-qa",G_VARIANT_TYPE_STRING);
+        g_signal_connect(qa,"activate",G_CALLBACK((+[](GSimpleAction*,GVariant* value,gpointer data){if(value)static_cast<StudioInterface*>(data)->pageSettings->qaCommand(g_variant_get_string(value,nullptr));})),this);
+        g_action_map_add_action(G_ACTION_MAP(window->getWindow()),G_ACTION(qa));g_object_unref(qa);
+    }
     auto* space = gtk_label_new("");
     gtk_box_pack_start(GTK_BOX(footer), space, true, true, 0);
     actionButton(footer, "Reduzir zoom", "zoom-out", Action::ZOOM_OUT);
@@ -304,6 +317,9 @@ StudioInterface::StudioInterface(MainWindow* window, GtkOverlay* overlay, Radial
 }
 
 StudioInterface::~StudioInterface() {
+    g_action_map_remove_action(G_ACTION_MAP(window->getWindow()),"page-settings-qa");
+    g_action_map_remove_action(G_ACTION_MAP(window->getWindow()),"page-settings");
+    pageSettings.reset();
     if (refreshIdle) g_source_remove(refreshIdle);
     radial->dismissOptions();
     for (auto* object : watched) { g_signal_handlers_disconnect_by_data(object, this); g_object_unref(object); }

@@ -215,6 +215,10 @@
      <attribute name="label">Menu radial flutuante</attribute>
      <attribute name="action">win.radial-menu</attribute>
     </item>
+    <item>
+     <attribute name="label">Mostrar menu radial apenas pelo atalho</attribute>
+     <attribute name="action">win.radial-shortcut-only</attribute>
+    </item>
     <submenu>
      <attribute name="label">Interface</attribute>
      <section>
@@ -473,6 +477,10 @@
     <item>
      <attribute name="label" translatable="yes">Configure Page Template</attribute>
      <attribute name="action">win.configure-page-template</attribute>
+    </item>
+    <item>
+     <attribute name="label">Configurações de página e modelos do usuário</attribute>
+     <attribute name="action">win.page-settings</attribute>
     </item>
     <item>
      <attribute name="label" translatable="yes">_Delete Page</attribute>

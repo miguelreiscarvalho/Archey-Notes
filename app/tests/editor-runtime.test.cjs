@@ -25,6 +25,12 @@ test('opens stock or adapted editor according to the isolated laboratory manifes
     }
     await fs.writeFile(manifest,'corrupt');
     await assert.rejects(editorExecutable(root));
+    await fs.writeFile(manifest,JSON.stringify({version:1,executable:'app/new-version/bin/xournalpp.exe',stableExecutable:'app/1.3.8-tracos/bin/xournalpp.exe'}));
+    assert.equal(await editorExecutable(root),adapted);
+    for (const stableExecutable of ['../outside/xournalpp.exe','',false]) {
+      await fs.writeFile(manifest,JSON.stringify({version:1,executable:'app/1.3.8-tracos/bin/xournalpp.exe',stableExecutable}));
+      await assert.rejects(editorExecutable(root));
+    }
   } finally {
     assert.equal(path.dirname(path.resolve(root)),path.resolve(os.tmpdir()));
     assert.ok(path.basename(root).startsWith('xournal-editor-'));

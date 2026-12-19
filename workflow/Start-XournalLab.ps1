@@ -11,7 +11,9 @@ $runtimeFile = Join-Path $LabRoot 'profile\editor-runtime.json'
 if (!$Stock -and (Test-Path -LiteralPath $runtimeFile)) {
     $runtime = Get-Content -LiteralPath $runtimeFile -Raw | ConvertFrom-Json
     if ($runtime.version -ne 1 -or !$runtime.executable) { throw 'Configuracao do editor invalida.' }
-    $resolvedBinary = [IO.Path]::GetFullPath((Join-Path $LabRoot $runtime.executable))
+    $selectedExecutable = if ($null -ne $runtime.stableExecutable) { $runtime.stableExecutable } else { $runtime.executable }
+    if ($selectedExecutable -isnot [string] -or !$selectedExecutable) { throw 'Caminho fixo do editor invalido.' }
+    $resolvedBinary = [IO.Path]::GetFullPath((Join-Path $LabRoot $selectedExecutable))
     $allowedRoot = [IO.Path]::GetFullPath($LabRoot).TrimEnd('\') + '\'
     if (!$resolvedBinary.StartsWith($allowedRoot,[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($resolvedBinary) -ne 'xournalpp.exe') { throw 'O executavel deve pertencer ao laboratorio.' }
     $executable = $resolvedBinary
