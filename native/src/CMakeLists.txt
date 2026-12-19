@@ -87,6 +87,11 @@ target_include_directories(xournalpp-wrapper PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}
 ##############################
 
 add_executable(xournalpp exe/Xournalpp.cpp)
+
+add_executable(xournal-page-preview exe/PagePreview.cpp)
+target_link_libraries(xournal-page-preview PRIVATE xoj::core xoj::util)
+set_target_properties(xournal-page-preview PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+install(TARGETS xournal-page-preview RUNTIME DESTINATION bin)
 target_link_libraries(xournalpp PRIVATE xoj::core xoj::util)
 set_target_properties(xournalpp PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
         MACOSX_BUNDLE $<IF:$<PLATFORM_ID:Darwin>,TRUE,${CMAKE_MACOSX_BUNDLE}>

@@ -5,22 +5,24 @@ const { existsSync } = require('node:fs');
 
 function validateLesson(input, models) {
   if (!input || typeof input !== 'object') throw new Error('Preencha os dados da aula.');
+  const candidate = input.page ? {...input, template: '__configured_page__'} : input;
   const values = {};
   for (const [key, max] of [['course', 80], ['title', 300], ['date', 10], ['template', 80]]) {
-    if (typeof input[key] !== 'string' || !input[key].trim() || input[key].length > max || /[\u0000-\u001f]/.test(input[key])) {
+    if (typeof candidate[key] !== 'string' || !candidate[key].trim() || candidate[key].length > max || /[\u0000-\u001f]/.test(candidate[key])) {
       throw new Error('Confira a disciplina, o assunto, a data e o modelo.');
     }
-    values[key] = input[key].trim();
+    values[key] = candidate[key].trim();
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(values.date)) throw new Error('Informe uma data válida.');
   const parsed = new Date(values.date + 'T12:00:00Z');
   if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== values.date) throw new Error('Informe uma data válida.');
-  if (!models.includes(values.template)) throw new Error('Escolha um dos modelos disponíveis.');
+  if (!input.page && !models.includes(values.template)) throw new Error('Escolha um dos modelos disponíveis.');
   return values;
 }
 
 function lessonArgs(values, pdf) {
   const args = ['new', `--course=${values.course}`, `--title=${values.title}`, `--date=${values.date}`, `--template=${values.template}`];
+  if (values.page) args.push('--page=' + JSON.stringify(values.page));
   if (pdf) args.push(`--pdf=${pdf}`);
   return args;
 }

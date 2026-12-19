@@ -6,6 +6,7 @@
 #include "filesystem.h"
 #include "control/settings/PageTemplateSettings.h"
 #include "util/Color.h"
+#include "model/BackgroundImage.h"
 class MainWindow;
 
 /** Page actions remain native; reusable photographic backgrounds are user assets. */
@@ -38,6 +39,11 @@ private:
     Color draftColor{0xffffffff};
     PageType draftBackground;
     PageTemplateSettings templateModel;
+    BackgroundImage draftImage;
+    GtkWidget *fullPreview=nullptr,*modelChoice=nullptr;
+    std::vector<fs::path> modelPaths;
+    GtkWidget* previewCard();
+    void selectModel(const fs::path& path);
     GtkWidget* sizeCard();
     GtkWidget* colorCard();
     GtkWidget* defaultsCard();

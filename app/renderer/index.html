@@ -57,13 +57,22 @@
           <div class="field-row"><label>Disciplina<input id="course" name="course" list="subject-options" maxlength="80" placeholder="Ex.: E02" autocomplete="off" required><datalist id="subject-options"></datalist></label><label>Data<input id="date" name="date" type="date" required></label></div>
           <label class="field">Tema ou capítulo<select id="lesson-chapter"><option value="">Sem capítulo definido</option></select></label>
           <label class="field">Assunto da aula<input id="subject" name="title" maxlength="300" placeholder="Título da aula" required></label>
-          <label class="field">Papel do caderno<select id="template" name="template" required><option value="">Carregando modelos…</option></select></label>
+          <select id="template" name="template" hidden aria-hidden="true"><option value="">Carregando…</option></select>
+          <fieldset class="page-options"><legend>Configurações da página</legend>
+            <label class="field">Formato<select id="page-preset"><option value="a4">A4</option><option value="a5">A5</option><option value="a3">A3</option><option value="letter">Carta</option><option value="legal">Ofício</option><option value="custom">Personalizado</option></select></label>
+            <div class="field-row"><label>Largura (cm)<input id="page-width" type="number" min="1" max="200" step="0.01" value="21" required></label><label>Altura (cm)<input id="page-height" type="number" min="1" max="200" step="0.01" value="29.7" required></label></div>
+            <div class="field-row"><label>Orientação<select id="page-orientation"><option value="portrait">Retrato</option><option value="landscape">Paisagem</option></select></label><label>Cor do papel<input id="page-color" type="color" value="#ffffff"></label></div>
+            <label class="field">Tipo de pauta<select id="page-style"></select></label>
+            <div class="page-model-heading"><strong>Modelos do usuário</strong><button id="page-model-refresh" type="button" class="button ghost">Atualizar</button></div>
+            <div id="page-models" class="page-models" role="group" aria-label="Modelos importados"></div>
+            <p id="page-model-status" class="quiet" role="status"></p>
+          </fieldset>
           <div class="material"><div><strong>PDF de fundo</strong><p>Opcional. Será usada uma cópia.</p></div><button type="button" id="choose-pdf" class="button secondary">Adicionar PDF</button></div>
           <div id="pdf-chip" class="file-chip" hidden><span id="pdf-name"></span><button type="button" id="remove-pdf" aria-label="Remover PDF selecionado">×</button></div>
           <button type="submit" id="create" class="button primary full">Criar e abrir no Xournal++ <span aria-hidden="true">↗</span></button>
           <p id="lesson-semester" class="quiet form-footnote"></p>
         </form>
-        <aside class="preview-column" aria-label="Prévia da aula"><div class="preview-label">PRÉVIA</div><div class="paper-preview"><div class="paper-rule"></div><span id="preview-course" class="paper-course">DISCIPLINA</span><h2 id="preview-title">Título da aula</h2><div class="paper-bottom"><span id="preview-date"></span><span id="preview-model">Quadriculado</span></div></div></aside>
+        <aside class="preview-column" aria-label="Prévia da página"><div class="preview-label">PRÉVIA DA PÁGINA</div><div class="page-preview-frame"><img id="page-preview" alt="Prévia do formato, da cor e do fundo da página" hidden></div><p id="page-preview-status" class="quiet" role="status"></p><p id="page-preview-size" class="quiet"></p></aside>
       </div>
     </section>
     <section id="view-action" class="view" hidden>
@@ -96,6 +105,7 @@
   </form></dialog>
   <script src="formula-settings.js"></script>
   <script src="library.js"></script>
+  <script src="page-settings.js"></script>
   <script src="renderer.js"></script>
   <script src="workspace.js"></script>
   <script src="sidebar-motion.js"></script>

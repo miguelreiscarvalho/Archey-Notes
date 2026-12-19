@@ -1,0 +1,58 @@
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const {nativeImage}=require('electron');
+const {PageSettings}=require('../page-settings.cjs');
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+module.exports=async({window,workspace,app,root})=>{
+  const qa=process.env.XOURNAL_WORKSPACE_QA;assert.ok(qa);
+  const report={checks:[],outputs:[]};
+  const check=(label,result)=>{assert.ok(result,label);report.checks.push(label);};
+  const wait=async(fn)=>{for(let i=0;i<140;i++){if(await fn())return;await delay(100);}throw Error('Tempo limite da prévia');};
+  const js=source=>window.webContents.executeJavaScript(source);
+  try{
+    await js('window.panelReady');
+    await js(`document.querySelector('[data-view="new"]').click();window.pageSettingsUi.refresh()`);
+    await wait(()=>js(`!document.querySelector('#page-preview').hidden&&document.querySelector('#page-preview').complete`));
+    check('blankPreviewHasNoTextOverlay',await js(`!document.querySelector('.paper-course')&&!document.querySelector('.paper-preview h2')`));
+    const service=new PageSettings(root),catalog=await service.catalog();
+    check('nativeCatalogLoaded',catalog.styles.length>8&&catalog.models.length===1);
+    const previews=[];
+    for(const style of catalog.styles){previews.push(await service.preview({width:595.2756,height:841.8898,color:'#fff8df',styleId:style.id}));}
+    check('everyNativeStyleRendered',previews.every(image=>image.startsWith('data:image/png;base64,')));
+    check('differentRulingsProduceDifferentPreviews',new Set(previews).size>8);
+    const customImage=nativeImage.createFromDataURL(await service.preview({width:595,height:842,color:'#ffffff',modelId:catalog.models[0].id}));
+    const size=customImage.getSize(),pixels=customImage.toBitmap(),offset=(Math.floor(size.height/2)*size.width+Math.floor(size.width/4))*4;
+    check('importedPreviewContainsImagePixels',pixels[offset+2]>180&&pixels[offset]<80);
+    await js(`document.querySelector('#page-style').value=${JSON.stringify(catalog.styles.find(s=>s.format==='graph'&&s.config)?.id||catalog.styles.find(s=>s.format==='graph').id)};document.querySelector('#page-style').dispatchEvent(new Event('input'));document.querySelector('#page-color').value='#fff8df';document.querySelector('#page-orientation').value='landscape';document.querySelector('#page-orientation').dispatchEvent(new Event('change'))`);
+    await wait(()=>js(`!document.querySelector('#page-preview').hidden&&document.querySelector('#page-preview').complete`));
+    await fs.writeFile(path.join(qa,'new-page-light.png'),(await window.webContents.capturePage()).toPNG());
+    const settings=await js('window.pageSettingsUi.value()');check('orientationUpdatesDimensions',settings.width>settings.height);
+    const result=await js(`window.study.createLesson({course:'QA',title:'Página vazia',date:'2026-12-01',template:document.querySelector('#template').value,page:window.pageSettingsUi.value()})`);
+    check('createConfiguredPage',result.ok);report.outputs.push(result.data.path);
+    await js(`document.querySelector('.page-model-tile[data-model]:not([data-model=""])').click()`);
+    await wait(()=>js(`!document.querySelector('#page-preview').hidden&&document.querySelector('#page-preview').complete`));
+    check('customModelSelected',await js(`!!window.pageSettingsUi.value().modelId&&document.querySelector('#page-style').disabled`));
+    await fs.writeFile(path.join(qa,'new-page-custom.png'),(await window.webContents.capturePage()).toPNG());
+    await js(`applyTheme('dark')`);await delay(200);
+    await fs.writeFile(path.join(qa,'new-page-dark.png'),(await window.webContents.capturePage()).toPNG());
+    const custom=await js(`window.study.createLesson({course:'QA',title:'Modelo importado',date:'2026-12-01',template:document.querySelector('#template').value,page:window.pageSettingsUi.value()})`);
+    check('createCustomPage',custom.ok);report.outputs.push(custom.data.path);
+    await workspace.open(path.join(root,'Aba-A.xopp'));window.webContents.send('workspace:event',{type:'show'});await delay(700);
+    const command=async operation=>{await workspace.command('.qa','page:'+operation);await delay(250);};
+    await command('show');await delay(700);await command('panel-screenshot');await command('style:0');await command('preview');
+    const plain=await fs.readFile(path.join(qa,'native-page-preview.png'));
+    await command('style:'+catalog.styles.findIndex(s=>s.format==='graph'&&s.config));await command('preview');
+    const graph=await fs.readFile(path.join(qa,'native-page-preview.png'));check('nativeRulingPreviewChanges',!plain.equals(graph));
+    await fs.writeFile(path.join(qa,'native-grid-preview.png'),graph);
+    await command('model:0');await command('preview');const image=await fs.readFile(path.join(qa,'native-page-preview.png'));check('nativeImportedModelPreviewChanges',!image.equals(graph));
+    await fs.writeFile(path.join(qa,'native-custom-preview.png'),image);
+    await command('close');await workspace.open(custom.data.path);await delay(500);await command('show');await command('preview');
+    const savedImage=nativeImage.createFromPath(path.join(qa,'native-page-preview.png')),savedSize=savedImage.getSize(),savedPixels=savedImage.toBitmap();
+    const savedOffset=(Math.floor(savedSize.height/2)*savedSize.width+Math.floor(savedSize.width/4))*4;
+    check('savedCustomPageReopensWithItsBackground',savedPixels[savedOffset+2]>180&&savedPixels[savedOffset]<80);
+    await command('close');await workspace.command('.quit');await delay(500);
+    await fs.writeFile(path.join(qa,'page-preview-report.json'),JSON.stringify(report,null,2));
+    app.quit();
+  }catch(error){report.error=error.stack;await fs.writeFile(path.join(qa,'page-preview-report.json'),JSON.stringify(report,null,2));await workspace.command('.qa','page:close').catch(()=>{});await workspace.command('.quit').catch(()=>{});app.exit(1);}
+};

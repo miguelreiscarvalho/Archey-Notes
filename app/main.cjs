@@ -4,6 +4,7 @@ const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 const { spawn } = require('node:child_process');
 const { validateLesson, lessonArgs, runWorkflow } = require('./backend.cjs');
+const { PageSettings } = require('./page-settings.cjs');
 const { Library } = require('./library.cjs');
 const { NativeWorkspace } = require('./native-workspace.cjs');
 const { FormulaSettings } = require('./formula-settings.cjs');
@@ -24,6 +25,7 @@ const createdDocuments = new Set();
 
 // Keep Electron's own state inside the lab, independent from Xournal++ and other Electron apps.
 const profile = process.env.XOURNAL_STUDY_PROFILE || path.join(root, 'profile');
+const pageSettings = new PageSettings(root,profile);
 app.setPath('userData', path.join(profile, 'study-ui'));
 app.setPath('sessionData', path.join(profile, 'study-ui/session'));
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -126,6 +128,8 @@ async function createWindow() {
     const chosen=await dialog.showOpenDialog(window,{title:'Abrir no espaço de escrita',defaultPath:(await storage.current()).directory,properties:['openFile'],filters:[{name:'Anotações e PDF',extensions:['xopp','pdf']}]});
     return chosen.canceled ? false : openInXournal(chosen.filePaths[0]);
   }, true);
+  handle('page:catalog', () => pageSettings.catalog());
+  handle('page:preview', input => pageSettings.preview(input));
   handle('study:bootstrap', async () => ({ models, version: '1.3.8' }));
   handle('study:choose-pdf', async () => {
     const result = await dialog.showOpenDialog(window, { title: 'Material da aula', properties: ['openFile'], filters: [{ name: 'PDF', extensions: ['pdf'] }] });
@@ -135,6 +139,7 @@ async function createWindow() {
   }, true);
   handle('study:new', async input => {
     const values = validateLesson(input, models);
+    if(input.page&&!input.pdf)values.page=await pageSettings.validate(input.page);
     await library.checkTarget(values.course, input.chapterId);
     const pdf = input.pdf || null;
     if (pdf && !approvedPdfs.has(pdf)) throw new Error('Selecione novamente o PDF pelo botão da interface.');
@@ -228,6 +233,7 @@ async function createWindow() {
     await require('./workspace-smoke.cjs')({window,workspace,app});
     return;
   }
+  if (process.argv.includes('--page-preview-test') && process.env.XOURNAL_WORKSPACE_QA) {await require('./tests/page-preview-smoke.cjs')({window,workspace,app,root});return;}
   if (process.argv.includes('--smoke-test')) {
     const status = await window.webContents.executeJavaScript(`Promise.resolve(window.panelReady).then(async () => {
       const initialTheme = document.documentElement.dataset.theme;

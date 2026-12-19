@@ -120,7 +120,7 @@ GtkWidget* PageSettingsPanel::buildUserContent(){
     auto* scroll=gtk_scrolled_window_new(nullptr,nullptr);gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_NEVER,GTK_POLICY_AUTOMATIC);
     gtk_widget_set_size_request(scroll,420,260);gallery=gtk_flow_box_new();gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(gallery),GTK_SELECTION_SINGLE);gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(gallery),4);gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(gallery),10);gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(gallery),10);
     gtk_container_add(GTK_CONTAINER(scroll),gallery);gtk_box_pack_start(GTK_BOX(user),scroll,true,true,0);
-    g_signal_connect(gallery,"selected-children-changed",G_CALLBACK((+[](GtkFlowBox* box,gpointer data){auto* self=static_cast<PageSettingsPanel*>(data);auto* children=gtk_flow_box_get_selected_children(box);self->selected.clear();if(children){auto* path=static_cast<const char*>(g_object_get_data(G_OBJECT(children->data),"template-image"));if(path)self->selected=fs::path(std::u8string_view(reinterpret_cast<const char8_t*>(path)));}g_list_free(children);gtk_widget_set_sensitive(self->apply,!self->selected.empty());gtk_widget_set_sensitive(self->remove,!self->selected.empty());})),this);
+    g_signal_connect(gallery,"selected-children-changed",G_CALLBACK((+[](GtkFlowBox* box,gpointer data){auto* self=static_cast<PageSettingsPanel*>(data);auto* children=gtk_flow_box_get_selected_children(box);self->selected.clear();if(children){auto* path=static_cast<const char*>(g_object_get_data(G_OBJECT(children->data),"template-image"));if(path)self->selected=fs::path(std::u8string_view(reinterpret_cast<const char8_t*>(path)));}g_list_free(children);if(!self->selected.empty())self->selectModel(self->selected);gtk_widget_set_sensitive(self->apply,!self->selected.empty());gtk_widget_set_sensitive(self->remove,!self->selected.empty());})),this);
     status=gtk_label_new("");gtk_label_set_line_wrap(GTK_LABEL(status),true);gtk_label_set_xalign(GTK_LABEL(status),0);
     apply=gtk_button_new_with_label("Aplicar na página atual");gtk_widget_set_sensitive(apply,false);auto* buttons=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);gtk_box_pack_start(GTK_BOX(user),buttons,false,false,0);gtk_box_pack_start(GTK_BOX(buttons),apply,true,true,0);
     remove=gtk_button_new_with_label("Excluir modelo");gtk_widget_set_sensitive(remove,false);gtk_box_pack_start(GTK_BOX(buttons),remove,false,false,0);
@@ -130,6 +130,7 @@ GtkWidget* PageSettingsPanel::buildUserContent(){
     return user;
 }
 void PageSettingsPanel::reload(){
+    syncing=true;if(modelChoice){gtk_combo_box_text_remove_all(GTK_COMBO_BOX_TEXT(modelChoice));gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(modelChoice),"Escolher modelo do usuário…");gtk_combo_box_set_active(GTK_COMBO_BOX(modelChoice),0);}modelPaths.clear();
     selected.clear();gtk_widget_set_sensitive(apply,false);gtk_widget_set_sensitive(remove,false);
     auto* children=gtk_container_get_children(GTK_CONTAINER(gallery));for(auto* item=children;item;item=item->next)gtk_widget_destroy(GTK_WIDGET(item->data));g_list_free(children);
     size_t count=0;std::error_code ec;
@@ -141,11 +142,12 @@ void PageSettingsPanel::reload(){
         auto* thumbnail=gdk_pixbuf_new_from_file_at_scale(utf8(entry.path()/"thumbnail.png").c_str(),128,164,true,nullptr);
         if(!thumbnail){g_free(title);continue;}
         auto* tile=gtk_box_new(GTK_ORIENTATION_VERTICAL,6);auto* image=gtk_image_new_from_pixbuf(thumbnail);g_object_unref(thumbnail);gtk_box_pack_start(GTK_BOX(tile),image,false,false,0);
+        if(modelChoice){gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(modelChoice),title);modelPaths.push_back(entry.path()/"image.png");}
         auto* label=gtk_label_new(title);gtk_label_set_max_width_chars(GTK_LABEL(label),18);gtk_label_set_ellipsize(GTK_LABEL(label),PANGO_ELLIPSIZE_END);gtk_widget_set_tooltip_text(tile,title);g_free(title);gtk_box_pack_start(GTK_BOX(tile),label,false,false,0);
         auto* child=gtk_flow_box_child_new();gtk_container_set_border_width(GTK_CONTAINER(child),8);gtk_container_add(GTK_CONTAINER(child),tile);
         g_object_set_data_full(G_OBJECT(child),"template-image",g_strdup(utf8(entry.path()/"image.png").c_str()),g_free);gtk_flow_box_insert(GTK_FLOW_BOX(gallery),child,-1);++count;
     }
-    gtk_widget_show_all(gallery);error(count?"O modelo substitui o fundo da página atual. O tamanho e as anotações serão mantidos.":"Nenhum modelo do usuário. Importe uma imagem para começar.");
+    syncing=false;gtk_widget_show_all(gallery);error(count?"O modelo substitui o fundo da página atual. O tamanho e as anotações serão mantidos.":"Nenhum modelo do usuário. Importe uma imagem para começar.");
 }
 void PageSettingsPanel::show(){
     try{if(!dialog)build();readPage();for(auto& [button,action]:actions)gtk_widget_set_sensitive(button,g_action_group_get_action_enabled(G_ACTION_GROUP(window->getWindow()),action.c_str()));if(!importing)reload();gtk_window_present(GTK_WINDOW(dialog));}catch(const std::exception& exception){if(status)error(exception.what());}
@@ -167,12 +169,16 @@ void PageSettingsPanel::chooseImage(){
             self->importing=true;gtk_widget_set_sensitive(self->importButton,false);self->error("Importando modelo…");
             auto* task=g_task_new(self->dialog,nullptr,+[](GObject* object,GAsyncResult* result,gpointer){
                 auto* self=static_cast<PageSettingsPanel*>(g_object_get_data(object,"page-settings-owner"));GError* error=nullptr;bool ok=g_task_propagate_boolean(G_TASK(result),&error);
-                if(self){self->importing=false;gtk_widget_set_sensitive(self->importButton,true);try{if(ok){self->reload();gtk_entry_set_text(GTK_ENTRY(self->name),"");self->error("Modelo salvo. Selecione a miniatura para aplicar.");}else self->error(error?error->message:"Falha ao importar o modelo.");}catch(const std::exception& exception){self->error(exception.what());}}g_clear_error(&error);
+                if(self){self->importing=false;gtk_widget_set_sensitive(self->importButton,true);try{if(ok){self->reload();fs::path newest;fs::file_time_type latest{};for(const auto& file:self->modelPaths){auto time=fs::last_write_time(file);if(newest.empty()||time>latest){newest=file;latest=time;}}if(!newest.empty())self->selectModel(newest);gtk_stack_set_visible_child_name(GTK_STACK(self->stack),"page");gtk_entry_set_text(GTK_ENTRY(self->name),"");self->error("Modelo salvo. Confira a prévia e aplique à página.");}else self->error(error?error->message:"Falha ao importar o modelo.");}catch(const std::exception& exception){self->error(exception.what());}}g_clear_error(&error);
             },nullptr);
             g_task_set_task_data(task,new ImportJob{source,self->directory,title},+[](gpointer data){delete static_cast<ImportJob*>(data);});g_task_run_in_thread(task,importWorker);g_object_unref(task);
         }
         self->chooser=nullptr;gtk_widget_destroy(GTK_WIDGET(chooser));
     })),this);gtk_window_present(GTK_WINDOW(chooser));
+}
+void PageSettingsPanel::selectModel(const fs::path& path){
+    try{checkImage(path,128*1024*1024);BackgroundImage image;GError* err=nullptr;image.loadFile(path,&err);if(err)fail(err);draftImage=std::move(image);draftBackground=PageType(PageTypeFormat::Image);selected=path;gtk_widget_set_sensitive(apply,true);gtk_widget_set_sensitive(remove,true);syncControls();}
+    catch(const std::exception& exception){error(exception.what());}
 }
 void PageSettingsPanel::applySelected(){
     if(selected.empty())return;
@@ -220,7 +226,16 @@ void PageSettingsPanel::writeQaState(){
 }
 void PageSettingsPanel::qaCommand(const std::string& operation){
     if(!g_getenv("XOURNAL_WORKSPACE_QA"))return;
-    if(operation=="show")show();
+    if(operation=="show"){show();gtk_stack_set_visible_child_name(GTK_STACK(stack),"page");}
+    else if(operation.starts_with("style:")){auto index=std::stoul(operation.substr(6));if(index<pageTypes.size()){draftBackground=pageTypes[index];syncControls();}}
+    else if(operation.starts_with("model:")){auto index=std::stoul(operation.substr(6));if(index<modelPaths.size())selectModel(modelPaths[index]);}
+    else if(operation=="landscape"){if(draftWidth<draftHeight)std::swap(draftWidth,draftHeight);syncControls();}
+    else if(operation=="panel-screenshot"&&dialog){auto* surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,gtk_widget_get_allocated_width(dialog),gtk_widget_get_allocated_height(dialog));auto* cr=cairo_create(surface);gtk_widget_draw(dialog,cr);cairo_destroy(cr);auto file=fs::path(g_getenv("XOURNAL_WORKSPACE_QA"))/"native-page-panel.png";cairo_surface_write_to_png(surface,utf8(file).c_str());cairo_surface_destroy(surface);}
+    else if(operation=="preview"&&fullPreview){
+        auto* surface=cairo_image_surface_create(CAIRO_FORMAT_ARGB32,gtk_widget_get_allocated_width(fullPreview),gtk_widget_get_allocated_height(fullPreview));
+        auto* cr=cairo_create(surface);preview(cr,fullPreview,true);cairo_destroy(cr);
+        auto file=fs::path(g_getenv("XOURNAL_WORKSPACE_QA"))/"native-page-preview.png";cairo_surface_write_to_png(surface,utf8(file).c_str());cairo_surface_destroy(surface);
+    }
     else if(operation=="choose"){show();chooseImage();}
     else if(operation=="cancel"&&chooser)gtk_dialog_response(GTK_DIALOG(chooser),GTK_RESPONSE_CANCEL);
     else if(operation.starts_with("folder:")&&chooser)gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(chooser),operation.c_str()+7);

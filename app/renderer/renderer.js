@@ -1,7 +1,7 @@
 const $ = selector => document.querySelector(selector);
 const views = {
   library: { heading: 'Archey Notes', subtitle: '' },
-  new: { heading: 'Nova aula', subtitle: '' },
+  new: { heading: 'Nova anotação', subtitle: '' },
   export: { heading: 'Exportar PDF', subtitle: '', title: 'Exportar anotação', description: 'Selecione um arquivo .xopp salvo. O PDF será criado com data e hora no nome.', detail: 'Um backup é criado antes da exportação.', icon: '↗' },
   backup: { heading: 'Guardar versões', subtitle: '', title: 'Criar backup', description: 'Crie um pacote da anotação salva e dos arquivos associados, com data e hora.', detail: 'Anotações com áudio ainda não são suportadas.', icon: '↶' },
   pack: { heading: 'Compartilhar', subtitle: '', title: 'Criar pacote', description: 'Selecione a anotação e a pasta de destino do pacote.', detail: 'Extraia o ZIP inteiro antes de abrir. O envio para a nuvem depende do aplicativo de sincronização.', icon: '□' }
@@ -14,6 +14,7 @@ let working = false;
 function setView(name) {
   if (working) return;
   currentView = name;
+  if(name==='new')window.pageSettingsUi?.refresh();
   const info = views[name];
   $('#heading').replaceChildren(...info.heading.split('\n').flatMap((line, index) => index ? [document.createElement('br'), document.createTextNode(line)] : [document.createTextNode(line)]));
   $('#subtitle').textContent = info.subtitle;
@@ -35,10 +36,7 @@ function setView(name) {
 }
 
 function preview() {
-  $('#preview-course').textContent = $('#course').value.trim().toUpperCase() || 'DISCIPLINA';
-  $('#preview-title').textContent = $('#subject').value.trim() || 'Título da aula';
-  $('#preview-date').textContent = $('#date').value.split('-').reverse().join('/');
-  $('#preview-model').textContent = pdf ? 'Material em PDF' : $('#template').value;
+  window.pageSettingsUi?.pdf(!!pdf);
 }
 
 function unwrap(response) { if (!response.ok) throw new Error(response.error); return response.data; }
@@ -71,7 +69,7 @@ $('#choose-pdf').addEventListener('click', async () => {
 $('#remove-pdf').addEventListener('click', () => { pdf = null; $('#pdf-chip').hidden = true; $('#template').disabled = false; preview(); });
 $('#lesson-form').addEventListener('submit', event => {
   event.preventDefault();
-  const values = { course: $('#course').value, title: $('#subject').value, date: $('#date').value, template: $('#template').value, pdf: pdf?.path || null, chapterId: $('#lesson-chapter').value || null };
+  const values = { course: $('#course').value, title: $('#subject').value, date: $('#date').value, template: $('#template').value, pdf: pdf?.path || null, chapterId: $('#lesson-chapter').value || null, page: window.pageSettingsUi.value() };
   task(async () => {
     const created = unwrap(await window.study.createLesson(values));
     // Record the created file before opening it, so a launcher failure still leaves a visible recovery path.
@@ -169,6 +167,7 @@ window.panelReady = (async () => {
     const state = unwrap(await window.study.bootstrap());
     $('#template').replaceChildren(...state.models.map(name => { const option = document.createElement('option'); option.value = name; option.textContent = name; return option; }));
     if (state.models.includes('Quadriculado')) $('#template').value = 'Quadriculado';
+    await window.pageSettingsUi.ready;
     $('#version').textContent = state.version; preview();
     setView('library');
     try { await window.libraryUi.load(); } catch(error) { $('#status').textContent=error.message;$('#status').classList.add('error'); }

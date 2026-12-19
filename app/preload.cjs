@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('study', {
   workspaceClose: () => ipcRenderer.invoke('workspace:close'),
   workspaceFocus: () => ipcRenderer.invoke('workspace:focus'),
   onWorkspaceEvent: callback => { const listener = (_event, value) => callback(value); ipcRenderer.on('workspace:event', listener); return () => ipcRenderer.removeListener('workspace:event', listener); },
+  pageCatalog: () => ipcRenderer.invoke('page:catalog'),
+  pagePreview: input => ipcRenderer.invoke('page:preview', input),
   bootstrap: () => ipcRenderer.invoke('study:bootstrap'),
   choosePdf: () => ipcRenderer.invoke('study:choose-pdf'),
   createLesson: values => ipcRenderer.invoke('study:new', values),

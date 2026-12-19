@@ -15,6 +15,9 @@
 #include "model/FormatDefinitions.h"
 #include "model/PaperSize.h"
 #include "model/XojPage.h"
+#include "view/background/BackgroundView.h"
+#include "view/background/ImageBackgroundView.h"
+#include "pdf/base/XojPdfPage.h"
 
 namespace {
 void style(GtkWidget* widget,const char* value){gtk_style_context_add_class(gtk_widget_get_style_context(widget),value);}
@@ -55,13 +58,33 @@ void installStyle(GdkScreen* screen){
 }
 }
 
-void PageSettingsPanel::preview(cairo_t* cr,GtkWidget* widget,bool color){
+void PageSettingsPanel::preview(cairo_t* cr,GtkWidget* widget,bool){
     double width=gtk_widget_get_allocated_width(widget),height=gtk_widget_get_allocated_height(widget);
-    double scale=std::min((width-28)/draftWidth,(height-26)/draftHeight);
+    double scale=std::max(.001,std::min((width-28)/draftWidth,(height-26)/draftHeight));
     double w=draftWidth*scale,h=draftHeight*scale,x=(width-w)/2,y=(height-h)/2;
     cairo_set_source_rgba(cr,0,0,0,.12);cairo_rectangle(cr,x+3,y+4,w,h);cairo_fill(cr);
-    if(color){auto rgba=Util::rgb_to_GdkRGBA(draftColor);gdk_cairo_set_source_rgba(cr,&rgba);}else cairo_set_source_rgb(cr,1,1,1);
-    cairo_rectangle(cr,x,y,w,h);cairo_fill_preserve(cr);cairo_set_source_rgba(cr,.2,.2,.2,.35);cairo_set_line_width(cr,1);cairo_stroke(cr);
+    cairo_save(cr);cairo_translate(cr,x,y);cairo_scale(cr,scale,scale);
+    cairo_rectangle(cr,0,0,draftWidth,draftHeight);cairo_clip(cr);
+    auto rgba=Util::rgb_to_GdkRGBA(draftColor);gdk_cairo_set_source_rgba(cr,&rgba);cairo_paint(cr);
+    if(draftBackground.isImagePage()) {
+        xoj::view::ImageBackgroundView(draftWidth,draftHeight,draftImage).draw(cr);
+    } else if(draftBackground.isPdfPage()) {
+        auto page=window->getControl()->getCurrentPage();
+        if(page)if(auto pdf=window->getControl()->getDocument()->getPdfPage(page->getPdfPageNr()))pdf->render(cr);
+    } else if(auto view=xoj::view::BackgroundView::createRuled(draftWidth,draftHeight,draftColor,draftBackground,1.5))view->draw(cr);
+    cairo_restore(cr);cairo_rectangle(cr,x,y,w,h);cairo_set_source_rgba(cr,.2,.2,.2,.35);cairo_set_line_width(cr,1);cairo_stroke(cr);
+}
+GtkWidget* PageSettingsPanel::previewCard(){
+    auto* box=card("Pré-visualização da página","document-page-setup-symbolic");
+    modelChoice=gtk_combo_box_text_new();gtk_box_pack_start(GTK_BOX(box),modelChoice,false,false,0);
+    g_signal_connect(modelChoice,"changed",G_CALLBACK((+[](GtkComboBox* combo,gpointer data){auto* self=static_cast<PageSettingsPanel*>(data);if(self->syncing)return;int index=gtk_combo_box_get_active(combo);if(index>0&&size_t(index)<=self->modelPaths.size())self->selectModel(self->modelPaths[index-1]);})),this);
+    fullPreview=gtk_drawing_area_new();style(fullPreview,"ps-preview");gtk_widget_set_size_request(fullPreview,240,350);gtk_widget_set_hexpand(fullPreview,true);
+    g_signal_connect(fullPreview,"draw",G_CALLBACK((+[](GtkWidget* widget,cairo_t* cr,gpointer self)->gboolean{static_cast<PageSettingsPanel*>(self)->preview(cr,widget,true);return true;})),this);
+    gtk_box_pack_start(GTK_BOX(box),fullPreview,true,true,0);
+    gtk_box_pack_start(GTK_BOX(box),label("Prévia do fundo, sem alterar as anotações.","ps-subtitle"),false,false,0);
+    auto* commit=button("Aplicar configuração da página");style(commit,"ps-primary");gtk_box_pack_start(GTK_BOX(box),commit,false,false,0);
+    g_signal_connect(commit,"clicked",G_CALLBACK((+[](GtkButton*,gpointer data){auto* self=static_cast<PageSettingsPanel*>(data);auto color=self->draftColor;self->applySize();self->applyBackground();self->draftColor=color;self->applyColor();self->syncControls();})),this);
+    return box;
 }
 GtkWidget* PageSettingsPanel::sizeCard(){
     auto* box=card("Formato, tamanho e orientação","document-page-setup-symbolic");
@@ -142,7 +165,7 @@ void PageSettingsPanel::build(){
     const char* ids[]={"general","page","background","models","user"};const char* titles[]={"Geral","Página","Fundo","Modelos","Usuário"};const char* icons[]={"preferences-system-symbolic","document-page-setup-symbolic","applications-graphics-symbolic","view-grid-symbolic","avatar-default-symbolic"};
     for(int i=0;i<5;++i){auto* item=gtk_list_box_row_new();auto* rowBox=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,12);gtk_box_pack_start(GTK_BOX(rowBox),gtk_image_new_from_icon_name(icons[i],GTK_ICON_SIZE_LARGE_TOOLBAR),false,false,0);gtk_box_pack_start(GTK_BOX(rowBox),label(titles[i]),true,true,0);gtk_container_add(GTK_CONTAINER(item),rowBox);g_object_set_data_full(G_OBJECT(item),"section",g_strdup(ids[i]),g_free);gtk_list_box_insert(GTK_LIST_BOX(navigation),item,-1);
         auto* scroll=gtk_scrolled_window_new(nullptr,nullptr);gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);auto* page=gtk_box_new(GTK_ORIENTATION_VERTICAL,16);gtk_container_set_border_width(GTK_CONTAINER(page),20);gtk_container_add(GTK_CONTAINER(scroll),page);gtk_stack_add_titled(GTK_STACK(stack),scroll,ids[i],titles[i]);
-        if(i==1){auto* grid=gtk_grid_new();style(grid,"ps-cards");gtk_grid_set_row_spacing(GTK_GRID(grid),16);gtk_grid_set_column_spacing(GTK_GRID(grid),16);gtk_grid_set_column_homogeneous(GTK_GRID(grid),true);gtk_grid_attach(GTK_GRID(grid),sizeCard(),0,0,1,1);gtk_grid_attach(GTK_GRID(grid),colorCard(),1,0,1,1);gtk_grid_attach(GTK_GRID(grid),defaultsCard(),0,1,1,1);gtk_grid_attach(GTK_GRID(grid),quickCard(),1,1,1,1);gtk_grid_attach(GTK_GRID(grid),importCard(),0,2,2,1);gtk_box_pack_start(GTK_BOX(page),grid,false,false,0);}
+        if(i==1){auto* layout=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,16);auto* preview=previewCard();gtk_widget_set_size_request(preview,270,-1);auto* grid=gtk_grid_new();style(grid,"ps-cards");gtk_grid_set_row_spacing(GTK_GRID(grid),16);gtk_grid_attach(GTK_GRID(grid),sizeCard(),0,0,1,1);gtk_grid_attach(GTK_GRID(grid),colorCard(),0,1,1,1);gtk_grid_attach(GTK_GRID(grid),defaultsCard(),0,2,1,1);gtk_grid_attach(GTK_GRID(grid),quickCard(),0,3,1,1);gtk_grid_attach(GTK_GRID(grid),importCard(),0,4,1,1);auto* controlsScroll=gtk_scrolled_window_new(nullptr,nullptr);gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(controlsScroll),GTK_POLICY_AUTOMATIC,GTK_POLICY_AUTOMATIC);gtk_widget_set_size_request(controlsScroll,440,490);gtk_widget_set_vexpand(controlsScroll,true);gtk_container_add(GTK_CONTAINER(controlsScroll),grid);gtk_box_pack_start(GTK_BOX(layout),controlsScroll,true,true,0);gtk_box_pack_start(GTK_BOX(layout),preview,false,false,0);gtk_box_pack_start(GTK_BOX(page),layout,true,true,0);}
         else if(i==0){gtk_box_pack_start(GTK_BOX(page),defaultsCard(),false,false,0);auto* native=card("Opções do Xournal++","preferences-system-symbolic");gtk_box_pack_start(GTK_BOX(native),nativeMenu(),false,false,0);gtk_box_pack_start(GTK_BOX(native),label("Os padrões de novas páginas são salvos no perfil do usuário.","ps-subtitle"),false,false,0);gtk_box_pack_start(GTK_BOX(page),native,false,false,0);}
         else if(i==2){gtk_box_pack_start(GTK_BOX(page),colorCard(),false,false,0);auto* native=card("Configurações avançadas de fundo","applications-graphics-symbolic");gtk_box_pack_start(GTK_BOX(native),nativeMenu(),false,false,0);gtk_box_pack_start(GTK_BOX(page),native,false,false,0);}
         else if(i==3){gtk_box_pack_start(GTK_BOX(page),defaultsCard(),false,false,0);gtk_box_pack_start(GTK_BOX(page),importCard(),false,false,0);}
@@ -150,14 +173,14 @@ void PageSettingsPanel::build(){
     }
     g_signal_connect(navigation,"row-selected",G_CALLBACK((+[](GtkListBox*,GtkListBoxRow* row,gpointer data){if(!row)return;auto* self=static_cast<PageSettingsPanel*>(data);auto* section=static_cast<const char*>(g_object_get_data(G_OBJECT(row),"section"));gtk_stack_set_visible_child_name(GTK_STACK(self->stack),section);})),this);
     g_signal_connect(stack,"notify::visible-child-name",G_CALLBACK((+[](GObject*,GParamSpec*,gpointer data){auto* self=static_cast<PageSettingsPanel*>(data);const char* section=gtk_stack_get_visible_child_name(GTK_STACK(self->stack));const char* title="Página";const char* description="Formato, fundo e padrões das páginas do documento.";if(g_strcmp0(section,"general")==0){title="Geral";description="Padrões de novas páginas e opções do editor.";}else if(g_strcmp0(section,"background")==0){title="Fundo";description="Estilo e cor do papel da página atual.";}else if(g_strcmp0(section,"models")==0){title="Modelos";description="Configure novas páginas ou importe um fundo personalizado.";}else if(g_strcmp0(section,"user")==0){title="Modelos do usuário";description="Seus modelos importados, salvos com miniaturas.";}gtk_label_set_text(GTK_LABEL(self->sectionTitle),title);gtk_label_set_text(GTK_LABEL(self->sectionDescription),description);auto* navigation=GTK_WIDGET(g_object_get_data(G_OBJECT(self->stack),"settings-navigation"));auto* rows=gtk_container_get_children(GTK_CONTAINER(navigation));for(auto* item=rows;item;item=item->next){auto* id=static_cast<const char*>(g_object_get_data(G_OBJECT(item->data),"section"));if(g_strcmp0(id,section)==0){gtk_list_box_select_row(GTK_LIST_BOX(navigation),GTK_LIST_BOX_ROW(item->data));break;}}g_list_free(rows);})),this);
-    gtk_widget_set_margin_start(status,20);gtk_widget_set_margin_end(status,20);gtk_widget_set_margin_bottom(status,8);style(status,"ps-subtitle");gtk_box_pack_start(GTK_BOX(content),status,false,false,0);gtk_list_box_select_row(GTK_LIST_BOX(navigation),gtk_list_box_get_row_at_index(GTK_LIST_BOX(navigation),1));gtk_widget_show_all(content);
+    gtk_widget_set_margin_start(status,20);gtk_widget_set_margin_end(status,20);gtk_widget_set_margin_bottom(status,8);style(status,"ps-subtitle");gtk_box_pack_start(GTK_BOX(content),status,false,false,0);gtk_list_box_select_row(GTK_LIST_BOX(navigation),gtk_list_box_get_row_at_index(GTK_LIST_BOX(navigation),1));gtk_widget_show_all(content);gtk_stack_set_visible_child_name(GTK_STACK(stack),"page");
 }
 
 void PageSettingsPanel::readPage(){
-    auto* control=window->getControl();auto page=control->getCurrentPage();if(!page)return;draftWidth=page->getWidth();draftHeight=page->getHeight();draftColor=page->getBackgroundColor();draftBackground=page->getBackgroundType();templateModel=control->getSettings()->getPageTemplateSettings();unitIndex=std::clamp(control->getSettings()->getSizeUnitIndex(),0,XOJ_UNIT_COUNT-1);forFuture=!templateModel.isCopyLastPageSettings()&&templateModel.getBackgroundColor()==draftColor&&templateModel.getBackgroundType()==draftBackground;syncControls();
+    auto* control=window->getControl();auto page=control->getCurrentPage();if(!page)return;draftWidth=page->getWidth();draftHeight=page->getHeight();draftColor=page->getBackgroundColor();draftBackground=page->getBackgroundType();draftImage=page->getBackgroundImage();templateModel=control->getSettings()->getPageTemplateSettings();unitIndex=std::clamp(control->getSettings()->getSizeUnitIndex(),0,XOJ_UNIT_COUNT-1);forFuture=!templateModel.isCopyLastPageSettings()&&templateModel.getBackgroundColor()==draftColor&&templateModel.getBackgroundType()==draftBackground;syncControls();
 }
 void PageSettingsPanel::syncControls(){
-    syncing=true;auto page=window->getControl()->getCurrentPage();bool formatEnabled=page&&!page->getBackgroundType().isPdfPage();bool colorEnabled=page&&!page->getBackgroundType().isSpecial();
+    syncing=true;if(modelChoice){int index=0;if(draftBackground.isImagePage())for(size_t i=0;i<modelPaths.size();++i)if(modelPaths[i]==selected)index=int(i+1);gtk_combo_box_set_active(GTK_COMBO_BOX(modelChoice),index);}if(fullPreview)gtk_widget_queue_draw(fullPreview);auto page=window->getControl()->getCurrentPage();bool formatEnabled=page&&!page->getBackgroundType().isPdfPage();bool colorEnabled=page&&!draftBackground.isSpecial();
     int presetIndex=int(presets.size());for(size_t i=0;i<presets.size();++i){double w=std::min(presets[i].width,presets[i].height),h=std::max(presets[i].width,presets[i].height);if(draftWidth>draftHeight)std::swap(w,h);if(std::abs(w-draftWidth)<.5&&std::abs(h-draftHeight)<.5){presetIndex=int(i);break;}}
     for(auto& group:sizes){gtk_widget_set_sensitive(group.body,formatEnabled);gtk_widget_set_sensitive(group.commit,formatEnabled);gtk_widget_set_sensitive(group.accept,formatEnabled);gtk_widget_set_visible(group.note,!formatEnabled);gtk_combo_box_set_active(GTK_COMBO_BOX(group.preset),presetIndex);gtk_combo_box_set_active(GTK_COMBO_BOX(group.unit),unitIndex);gtk_spin_button_set_value(GTK_SPIN_BUTTON(group.width),draftWidth/XOJ_UNITS[unitIndex].scale);gtk_spin_button_set_value(GTK_SPIN_BUTTON(group.height),draftHeight/XOJ_UNITS[unitIndex].scale);gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(group.portrait),draftWidth<=draftHeight);gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(group.landscape),draftWidth>draftHeight);auto summary=(presetIndex<int(presets.size())?presets[presetIndex].name:std::string("Personalizado"))+"\n"+dimensions(draftWidth,draftHeight,unitIndex);gtk_label_set_text(GTK_LABEL(group.summary),summary.c_str());gtk_widget_queue_draw(group.preview);}
     int backgroundIndex=int(pageTypes.size());for(size_t i=0;i<pageTypes.size();++i)if(pageTypes[i]==draftBackground){backgroundIndex=int(i);break;}
@@ -176,6 +199,7 @@ void PageSettingsPanel::applyColor(){
     if(forFuture){templateModel.setBackgroundColor(draftColor);templateModel.setBackgroundType(page->getBackgroundType());templateModel.setCopyLastPageSettings(false);saveDefaults();}syncControls();error("Cor aplicada à página atual.");
 }
 void PageSettingsPanel::applyBackground(){
+    if(draftBackground.isImagePage()){if(!draftImage.isEmpty()){window->getControl()->getPageBackgroundChangeController()->changeCurrentPageImageBackground(draftImage);readPage();error("Modelo aplicado à página atual.");}return;}
     if(draftBackground.isSpecial())return;
     window->getControl()->getPageBackgroundChangeController()->changeCurrentPageBackground(draftBackground);readPage();error("Fundo aplicado à página atual.");
 }

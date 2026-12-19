@@ -4,6 +4,7 @@ import datetime as dt
 import gzip
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -103,7 +104,32 @@ def bundle(path, destination):
         temporary.unlink(missing_ok=True)
     return output
 
-def create_lesson(course, title, date, template='Quadriculado', pdf=None):
+def new_page(spec, folder):
+    width, height = spec.get('width'), spec.get('height')
+    if any(not isinstance(v, (float, int)) or not math.isfinite(v) or v < 28.35 or v > 5669.3 for v in (width, height)):
+        raise ValueError('Dimensões de página inválidas.')
+    color = spec.get('color', '')
+    if not re.fullmatch(r'#[0-9a-fA-F]{6}', color): raise ValueError('Cor de papel inválida.')
+    doc = ET.Element('xournal', creator='Archey Notes', fileversion='4')
+    page = ET.SubElement(doc, 'page', width=str(width), height=str(height))
+    kind = spec.get('format')
+    if kind == 'image':
+        image = Path(spec['image']).resolve(strict=True)
+        gallery = (ROOT/'profile/config/xournalpp/user-page-templates').resolve(strict=True)
+        if image.name != 'image.png' or image.parent.parent != gallery or image.stat().st_size > 128*1024*1024:
+            raise ValueError('Modelo fora da galeria do usuário.')
+        shutil.copy2(image, folder/'page-background.png')
+        ET.SubElement(page, 'background', type='pixmap', domain='absolute', filename='page-background.png')
+    elif kind in ('plain','ruled','lined','graph','dotted','isograph','isodotted','staves'):
+        config = spec.get('config', '')
+        if not isinstance(config, str) or len(config) > 4096 or '\n' in config: raise ValueError('Configuração de fundo inválida.')
+        ET.SubElement(page, 'background', type='solid', color=color+'ff', style=kind, config=config)
+    else: raise ValueError('Estilo de página inválido.')
+    ET.SubElement(page, 'layer')
+    return doc
+
+
+def create_lesson(course, title, date, template='Quadriculado', pdf=None, page=None):
     date = dt.date.fromisoformat(date).isoformat()
     course_id, subject = slug(course).upper()[:12], slug(title).lower()[:40]
     parent = documents_root() / 'Aulas' / course_id
@@ -132,13 +158,14 @@ def create_lesson(course, title, date, template='Quadriculado', pdf=None):
                     bg=ET.SubElement(p,'background',type='pdf',pageno=str(i+1))
                     if i == 0: bg.attrib.update(domain='absolute',filename='material.pdf')
                     ET.SubElement(p,'layer')
+        elif page:
+            doc = new_page(page, folder)
         else:
             templates = {p.stem:p for p in (documents_root()/'Modelos').glob('*.xopp')}
             if template not in templates: raise ValueError('Modelo não encontrado.')
             doc,_=read_doc(templates[template])
-            texts=doc.find('page/layer').findall('text')
-            for node,text in zip(texts,[title, 'Disciplina: '+course_id, 'Assunto: '+title, 'Data: '+date]):
-                node.text=text
+            for layer in doc.findall('page/layer'):
+                for element in list(layer): layer.remove(element)
         output.write_bytes(gzip.compress(ET.tostring(doc,encoding='utf-8',xml_declaration=True)))
         (folder/'PDF').mkdir()
         bundle(output,ROOT/'backups/aulas'/course_id)
@@ -183,12 +210,12 @@ if __name__=='__main__':
     sub=parser.add_subparsers(dest='command')
     new=sub.add_parser('new')
     for flag in ('course','title','date'):new.add_argument('--'+flag,required=True)
-    new.add_argument('--template',default='Quadriculado');new.add_argument('--pdf')
+    new.add_argument('--template',default='Quadriculado');new.add_argument('--pdf');new.add_argument('--page',type=json.loads)
     for name in ('export','backup','pack'):
         p=sub.add_parser(name);p.add_argument('path')
         if name=='pack':p.add_argument('destination')
     args=parser.parse_args()
-    if args.command=='new': print(create_lesson(args.course,args.title,args.date,args.template,args.pdf))
+    if args.command=='new': print(create_lesson(args.course,args.title,args.date,args.template,args.pdf,args.page))
     elif args.command=='export':print(export_saved(args.path))
     elif args.command=='backup':print(bundle(args.path,ROOT/'backups/aulas/manuais'))
     elif args.command=='pack':print(bundle(args.path,args.destination))

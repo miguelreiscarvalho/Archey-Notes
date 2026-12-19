@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 const { validateLesson, lessonArgs } = require('../backend.cjs');
 const models = ['Quadriculado', 'Branco'];
 const example = { course: 'E02', title: 'Tensão & corrente', date: '2026-11-06', template: 'Quadriculado' };
+test('configured pages do not depend on the legacy template folder', () => {
+  assert.equal(validateLesson({...example,template:'',page:{width:595}},[]).template,'__configured_page__');
+});
 test('preserves Portuguese and trims fields', () => {
   const values = validateLesson({ ...example, course: ' E02 ' }, models);
   assert.equal(values.course, 'E02'); assert.equal(values.title, example.title);
